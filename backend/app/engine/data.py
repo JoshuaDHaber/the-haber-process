@@ -19,12 +19,26 @@ def _read(src, name, usecols):
     return pd.read_csv(src, low_memory=False, usecols=usecols, compression="gzip" if name.endswith(".gz") else "infer")
 
 
+def _read_cached(path, name, usecols):
+    """Read a cached file; a corrupt one (e.g. an HTML error page saved as .csv.gz) is deleted and treated as missing (None)."""
+    try:
+        return _read(path, name, usecols)
+    except (OSError, EOFError, ValueError, UnicodeDecodeError):  # BadGzipFile is an OSError; ParserError/EmptyDataError are ValueErrors
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        return None
+
+
 def _get_csv(url, name, max_age_hours=6, usecols=None):
     """Download-and-cache a CSV (or .csv.gz). If the download fails, the last good copy is used instead of crashing,
     except a 404 (the file doesn't exist there), which the caller decides how to handle."""
     path = os.path.join(CACHE, name)
     if os.path.exists(path) and time.time() - os.path.getmtime(path) < max_age_hours * 3600:
-        return _read(path, name, usecols)
+        df = _read_cached(path, name, usecols)
+        if df is not None:
+            return df
     try:
         r = requests.get(url, timeout=60)
         r.raise_for_status()
@@ -32,15 +46,20 @@ def _get_csv(url, name, max_age_hours=6, usecols=None):
         if e.response is not None and e.response.status_code == 404:
             raise
         if os.path.exists(path):
-            return _read(path, name, usecols)
+            df = _read_cached(path, name, usecols)
+            if df is not None:
+                return df
         raise
     except requests.RequestException:
         if os.path.exists(path):
-            return _read(path, name, usecols)
+            df = _read_cached(path, name, usecols)
+            if df is not None:
+                return df
         raise
+    df = _read(io.BytesIO(r.content), name, usecols)
     with open(path, "wb") as f:
         f.write(r.content)
-    return _read(io.BytesIO(r.content), name, usecols)
+    return df
 
 
 # the only stat columns the model reads; loading ~17 of nflverse's ~150 keeps a full refresh within a small server's memory
@@ -210,12 +229,14 @@ def load_schedule():
 
 
 def cached_schedule():
-    """The schedule as a sync last downloaded it, never downloading (for page loads); None before the first download."""
+    """The schedule as a sync last downloaded it, never downloading (for page loads); None before the first download
+    or when the cached copy is unreadable (it is removed, so the next fetch replaces it)."""
     for name in ("games.csv.gz", "games.csv"):
         path = os.path.join(CACHE, name)
         if os.path.exists(path):
-            g = _read(path, name, None)
-            return g[g.game_type == "REG"].copy()
+            g = _read_cached(path, name, None)
+            if g is not None:
+                return g[g.game_type == "REG"].copy()
     return None
 
 

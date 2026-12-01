@@ -96,3 +96,17 @@ def test_redzone_cut_keeps_targets_and_carries_inside_the_20():
     ])
     out = data._redzone(p)
     assert sorted(zip(out.player_id, out.kind)) == [("r", "car"), ("w", "tgt")]
+
+
+def test_a_corrupt_cached_schedule_is_dropped_instead_of_crashing_startup(cache, monkeypatch):
+    # an HTML error page saved as games.csv.gz once kept the app from booting (BadGzipFile in the lifespan hook)
+    (cache / "games.csv.gz").write_bytes(b"\n<html>rate limited</html>")
+    assert data.cached_schedule() is None
+    assert not (cache / "games.csv.gz").exists()
+
+
+def test_a_bad_download_is_not_written_over_the_cache(cache, monkeypatch):
+    monkeypatch.setattr(data.requests, "get", lambda url, timeout=0: Resp(200, b"\n<html>oops</html>"))
+    with pytest.raises(Exception):
+        data._get_csv("https://example.test/games.csv.gz", "games.csv.gz")
+    assert not (cache / "games.csv.gz").exists()
