@@ -187,7 +187,7 @@ def test_admin_page_needs_the_owners_account(monkeypatch):
         r = sign_in_admin(remote, monkeypatch).get("/api/admin")
     assert r.status_code == 200
     body = r.json()
-    assert {s["id"] for s in body["slots"]} == {s.id for s in scheduler.SLOTS}
+    assert {s["id"] for s in body["slots"]} == {s.id for _, s in scheduler.upcoming()}   # one-offs drop out once past
     assert body["credits"] == {**body["credits"], "error": "No ODDS_API_KEY set", "floor": 10}
 
 
