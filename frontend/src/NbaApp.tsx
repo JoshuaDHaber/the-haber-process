@@ -276,7 +276,7 @@ export default function NbaApp() {
         {tab === "injuries" && (injuries.isLoading ? <Skeleton kind="cards" count={2} /> : injuries.error || !injuries.data ? <LoadError what="the injury report" retry={injuries.refetch} /> :
           <NbaInjuries report={injuries.data} games={dateGames} onSelect={select} />)}
         {tab === "spots" && <SoftSpots league="nba" games={dateGames} onSelect={(id, kind) => select(id, kind)} />}
-        {tab === "market" && <MarketBoard league="nba" gameIds={dateGames.map((g) => g.game_id)} onSelect={(id, kind) => select(id, kind)} />}
+        {tab === "market" && <MarketBoard league="nba" games={dateGames} onSelect={(id, kind) => select(id, kind)} />}
         {tab === "projections" && (projections.isLoading ? <Skeleton kind="rows" /> : projections.error && !projections.data ? <LoadError what="projections" retry={projections.refetch} /> :
           <ProjectionsTable nba rows={projections.data ?? []} busy={projections.isPlaceholderData} filters={filters} onSelect={(p) => select(p.player_id, p.kind)} />)}
         {tab === "compare" && <PlayerCompare onSelect={select} />}
