@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { IconShieldOff } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
-import { api, type Kind, type SoftSpot } from "../api";
+import { api, type Game, type Kind, type SoftSpot } from "../api";
 import { KIND_LABEL, KIND_SHORT, fmtProj } from "../format";
 import type { League } from "../league";
 import EmptyState, { LoadError } from "./EmptyState";
+import GamePills from "./GamePills";
 import { ordinal, slotGroup } from "./MatchupGrade";
 import Skeleton from "./Skeleton";
 import { useOverflowFade } from "../useOverflowFade";
@@ -32,21 +33,27 @@ export function spotText(s: SoftSpot): { allowed: string | null; vsUsual: string
 
 /** "Soft spots": the slate's defenses ranked by how much they give up to each depth slot (NFL) or position (NBA) in a
  *  market, against what those players usually do, with the slate's players who line up there. Context, not an edge. */
-export default function SoftSpots({ league, onSelect, gameIds }: { league: League; onSelect: (id: string, kind: Kind) => void;
-  /** NBA: the games of the date picked at the top of the page (all of them when omitted). */
-  gameIds?: string[] }) {
+export default function SoftSpots({ league, onSelect, games }: { league: League; onSelect: (id: string, kind: Kind) => void;
+  /** The games to show: the week's (NFL) or those of the date picked at the top of the page (NBA). */
+  games: Game[] }) {
   const q = useQuery({ queryKey: ["soft-spots", league], queryFn: api.softSpots });
   const [kind, setKind] = useState<Kind>(MARKETS[league][0]);
-  const [group, setGroup] = useState<string>("all");
+  const [pickedGroup, setGroup] = useState<string>("all");
   const [all, setAll] = useState(false);
-  const keep = gameIds?.join();
+  const [picked, setGame] = useState("all");
+  // a game from another date (NBA) no longer filters: back to every game
+  const game = games.some((g) => g.game_id === picked) ? picked : "all";
+  const keep = game !== "all" ? game : games.map((g) => g.game_id).join();
   const spots = useMemo(() => {
-    const ids = keep != null ? new Set(keep.split(",")) : null;
-    return ids ? (q.data ?? []).map((s) => ({ ...s, players: s.players.filter((p) => ids.has(p.game_id)) })).filter((s) => s.players.length) : q.data ?? [];
+    const ids = new Set(keep.split(","));
+    return (q.data ?? []).map((s) => ({ ...s, players: s.players.filter((p) => ids.has(p.game_id)) })).filter((s) => s.players.length);
   }, [q.data, keep]);
-  const rows = useMemo(() => spots.filter((s) => s.kind === kind && (group === "all" || s.key.replace(/\d$/, "") === group)), [spots, kind, group]);
+  const gameLabel = games.find((g) => g.game_id === game)?.label;
   const { ref, onScroll, className: fade } = useOverflowFade<HTMLDivElement>("button.on", [kind, !!q.data]);
   const groups = GROUPS[league].filter((g) => spots.some((s) => s.kind === kind && s.key.replace(/\d$/, "") === g));
+  // a position the picked game or market doesn't have no longer filters
+  const group = groups.includes(pickedGroup) ? pickedGroup : "all";
+  const rows = useMemo(() => spots.filter((s) => s.kind === kind && (group === "all" || s.key.replace(/\d$/, "") === group)), [spots, kind, group]);
   if (q.isPending) return <Skeleton kind="cards" label="Loading soft spots…" />;
   if (q.isError && !q.data) return <LoadError what="soft spots" retry={q.refetch} />;
   if (!q.data?.length) return (
@@ -57,6 +64,7 @@ export default function SoftSpots({ league, onSelect, gameIds }: { league: Leagu
   const shown = all ? rows : rows.slice(0, FIRST);
   return (
     <section className={`spots${q.isRefetching ? " refreshing" : ""}`} aria-busy={q.isRefetching}>
+      {games.length > 1 && <GamePills games={games} selected={game === "all" ? [] : [game]} onChange={(ids) => { setGame(ids[0] ?? "all"); setAll(false); }} label="Game" />}
       <div className="spots-controls">
         <div ref={ref} onScroll={onScroll} className={`seg small${fade}`} role="group" aria-label="Market">
           {MARKETS[league].map((k) => (
@@ -73,9 +81,11 @@ export default function SoftSpots({ league, onSelect, gameIds }: { league: Leagu
           ))}
         </div>}
       </div>
-      <h3 className="sub-h">Softest for {KIND_LABEL[kind].toLowerCase()} <span className="mut">· {rows.length}</span></h3>
+      <h3 className="sub-h">Softest for {KIND_LABEL[kind].toLowerCase()}{gameLabel && <> in {gameLabel}</>} <span className="mut">· {rows.length}</span></h3>
       {rows.length === 0 ? (
-        <EmptyState compact title={`No graded ${group} spots for ${KIND_LABEL[kind].toLowerCase()}`}>Try another market or position.</EmptyState>
+        <EmptyState compact title={`No graded ${group === "all" ? "" : `${group} `}spots for ${KIND_LABEL[kind].toLowerCase()}${gameLabel ? ` in ${gameLabel}` : ""}`}>
+          Try another {[["market"], groups.length > 1 ? ["position"] : [], gameLabel ? ["game"] : []].flat().join(", ").replace(/, ([^,]*)$/, " or $1")}.
+        </EmptyState>
       ) : <>
         <p className="mut board-note spots-note">
           Ranked by how {league === "nfl" ? "each depth slot (a team's WR1, WR2... by role over its last 4 games)" : "guards, forwards and centers"} did

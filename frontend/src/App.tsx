@@ -280,7 +280,7 @@ function PublicApp() {
         <Injuries report={injuries.data} games={m.games} onSelect={(id, kind) => select({ id, kind })} />)}
       {tab === "projections" && (projections.isLoading ? <Skeleton kind="rows" /> : projections.error && !projections.data ? <LoadError what="projections" retry={projections.refetch} /> :
         <ProjectionsTable rows={projections.data ?? []} busy={projections.isPlaceholderData} weather={weatherByGame} filters={filters} onSelect={(p) => select({ id: p.player_id, kind: p.kind })} />)}
-      {tab === "spots" && <SoftSpots league="nfl" onSelect={(id, kind) => select({ id, kind })} />}
+      {tab === "spots" && <SoftSpots league="nfl" games={m.games} onSelect={(id, kind) => select({ id, kind })} />}
       {tab === "market" && <MarketBoard league="nfl" onSelect={(id, kind) => select({ id, kind })} />}
       {tab === "compare" && <PlayerCompare weather={weatherByGame} onSelect={(id, kind) => select({ id, kind })} />}
       {tab === "model" && <ModelCheck meta={m} owner={m.can_write} />}
