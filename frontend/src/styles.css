@@ -46,10 +46,16 @@ tr.clickable { cursor: pointer; } tr.clickable:hover, tr.clickable:focus { backg
 .q { color: #b45309; font-size: 12px; }
 .group-toggle { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 13px; cursor: pointer; }
 .cards-toggle { display: none; }
-.flag.related { background: var(--card); color: var(--mut); border: 1px solid var(--line); }
-.flag { background: var(--warn-bg); color: var(--warn); font-size: 11px; padding: 1px 6px; border-radius: 6px; margin-left: 6px; white-space: nowrap; }
-.flag.with { background: var(--card); color: var(--good); border: 1px solid currentColor; }
-.flag.against { background: var(--card); color: var(--bad); border: 1px solid currentColor; }
+/* Shapes: a full pill (999px) is something you tap (filters, toggles, tabs). A static label is a .badge: a small
+   6px-radius tag, at most one or two to a row. Everything else on a row (position, side, weather, matchup) is text. */
+.badge { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; line-height: 1.5; padding: 0 6px; border-radius: 6px;
+  background: var(--chip); color: var(--mut); white-space: nowrap; vertical-align: 1px; }
+.badge.warn { background: var(--warn-bg); color: var(--warn); }
+.badge.good { background: transparent; color: var(--good); box-shadow: inset 0 0 0 1px currentColor; }
+.badge.bad { background: transparent; color: var(--bad); box-shadow: inset 0 0 0 1px currentColor; }
+.badge.flag { margin-left: 6px; }
+/* "+2 related": a hover note, not a tag */
+.related-note { margin-left: 6px; font-size: 12px; color: var(--mut); white-space: nowrap; text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
 .beats { font-size: 10px; font-weight: 700; color: var(--good); border: 1px solid currentColor; border-radius: 5px; padding: 0 4px; margin-left: 4px; white-space: nowrap; }
 .move { display: block; font-size: 11px; font-weight: 600; }
 .move.with { color: var(--good); }
@@ -160,15 +166,14 @@ button.tile { cursor: pointer; } button.tile:hover, button.tile:focus-visible { 
 .tile-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; opacity: .75; }
 .tile-who { display: flex; align-items: center; gap: 10px; } .tile-who b { display: block; font-size: 15px; } .tile-who small { display: block; font-size: 12px; opacity: .7; }
 .tile-value { font-size: 22px; font-weight: 800; letter-spacing: -.02em; } .tile-value em { font-style: normal; font-size: 14px; font-weight: 700; color: var(--good); }
-.tile.lead .tile-value em { color: inherit; background: color-mix(in srgb, var(--bg) 20%, transparent); padding: 2px 8px; border-radius: 999px; }
+.tile.lead .tile-value em { color: inherit; background: color-mix(in srgb, var(--bg) 20%, transparent); padding: 2px 8px; border-radius: 6px; }
 .tile-cap { font-size: 12px; opacity: .7; }
 
 .avatar { display: inline-flex; flex: none; align-items: center; justify-content: center; border-radius: 50%; overflow: hidden; color: #fff; font-weight: 700; box-shadow: 0 0 0 2px var(--card), 0 4px 12px -2px rgba(0,0,0,.3); }
 .avatar img { width: 100%; height: 100%; object-fit: cover; object-position: top; background: var(--chip); }
 .player-head { display: flex; align-items: center; gap: 16px; margin: 6px 0 10px; padding-right: 28px; }
 .player-head h2 { font-size: 24px; letter-spacing: -.02em; }
-.pos-pill { background: var(--chip); color: var(--acc); font-weight: 700; font-size: 11px; padding: 2px 8px; border-radius: 999px; }
-.thin-pill { border: 1px dashed var(--mut); color: var(--mut); font-weight: 600; font-size: 10px; padding: 1px 7px; border-radius: 999px; white-space: nowrap; }
+.pos-tag { color: var(--mut); font-weight: 700; font-size: 11px; letter-spacing: .04em; }
 .thin-note { margin: 16px 0 4px; line-height: 1.5; }
 @media (max-width: 600px) { .tiles { grid-template-columns: 1fr; } }
 
@@ -188,12 +193,12 @@ tbody tr { transition: background .12s, box-shadow .12s; }
 tr.clickable:hover, tr.clickable:focus { background: color-mix(in srgb, var(--acc) 7%, transparent); }
 tr.clickable:hover td:first-child, tr.clickable:focus td:first-child { box-shadow: inset 3px 0 0 var(--acc); border-top-left-radius: 10px; border-bottom-left-radius: 10px; }
 tr.clickable:hover td:last-child { border-top-right-radius: 10px; border-bottom-right-radius: 10px; }
-.pcell { display: flex; align-items: center; gap: 12px; } .pcell > div { line-height: 1.35; } .pcell .pos-pill { font-size: 10px; padding: 1px 6px; }
+.pcell { display: flex; align-items: center; gap: 12px; } .pcell > div { line-height: 1.35; }
 /* a pick's side: neutral (red and green mean EV here), an arrow for over/under */
-.side-pill { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; padding: 2px 9px 2px 7px; border-radius: 999px; margin-bottom: 2px;
-  background: var(--chip); color: var(--ink); white-space: nowrap; }
-.side-pill .icon { color: var(--mut); }
-.ev-pill { display: inline-block; font-weight: 800; color: var(--good); padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--good) 14%, transparent); }
+.side-label { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.side-label .icon { color: var(--mut); }
+td > .side-label:first-child { font-weight: 700; font-size: 15px; }
+.ev-pill { display: inline-block; font-weight: 800; color: var(--good); padding: 3px 9px; border-radius: 6px; background: color-mix(in srgb, var(--good) 14%, transparent); }
 .meter { display: block; height: 4px; width: 64px; margin: 4px 0 3px auto; border-radius: 99px; background: color-mix(in srgb, var(--ink) 10%, transparent); overflow: hidden; }
 .meter i { display: block; height: 100%; border-radius: 99px; background: var(--acc2); }
 /* An older board standing in while the new one loads (a promo's lead, game, date or book just changed). */
@@ -210,7 +215,7 @@ tr.clickable:hover td:last-child { border-top-right-radius: 10px; border-bottom-
 .parlay header > div { flex: 1; min-width: 0; }
 .parlay-sub { margin: 3px 0 0; font-size: 12px; line-height: 1.35; }
 .parlay-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; font-size: 12px; white-space: nowrap; }
-.sg-tag { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px 1px 8px; border-radius: 999px; background: var(--chip); color: var(--ink); font-size: 11px; font-weight: 600; }
+.parlay-meta .badge { padding-right: 2px; color: var(--ink); }
 .parlay-book { margin: 0 0 4px; font-size: 13px; }
 .parlay-odds { font-size: 34px; font-weight: 800; line-height: 1; } .parlay-odds small { display: block; font-size: 12px; font-weight: 400; color: var(--mut); margin-top: 4px; }
 .parlay-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }
@@ -293,9 +298,12 @@ tr.clickable:hover td:last-child { border-top-right-radius: 10px; border-bottom-
 .job.progress { display: flex; flex-direction: column; gap: 4px; align-items: stretch; min-width: 260px; }
 .job .bar { height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; } .job .bar i { display: block; height: 100%; background: var(--acc); transition: width .4s; }
 .altprops { padding: 4px 14px; } .altprops .parlay-legs { border-top: 0; } .altprops li:last-child { border-bottom: 0; } .altprops .add { margin: 0 0 0 4px; }
-.wx-chip { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; margin-left: 6px; background: var(--chip); color: var(--acc); white-space: nowrap; }
-.wx-chip.down { background: color-mix(in srgb, var(--bad) 12%, transparent); color: var(--bad); }
-.wx-chip.up { background: color-mix(in srgb, var(--good) 12%, transparent); color: var(--good); }
+/* Weather and matchup: extra context on a row's second line, joined with a dot like the rest of that line. Not red or
+   green (those mean EV): a matchup that helps the pick reads darker, one that works against it reads amber. */
+.row-ctx { display: flex; flex-wrap: wrap; align-items: center; margin-top: 1px; } .row-ctx:empty { display: none; }
+.row-meta { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--mut); white-space: nowrap; }
+.row-meta + .row-meta::before { content: "·"; margin: 0 5px 0 3px; color: var(--mut); font-weight: 400; }
+.row-meta.up { color: var(--ink); font-weight: 600; } .row-meta.down { color: var(--warn); font-weight: 600; }
 .wx-line { font-size: 13px; margin: -4px 0 10px; }
 table.wx-games { width: 100%; font-size: 13px; margin-top: 8px; } table.wx-games th, table.wx-games td { padding: 4px 6px; text-align: left; }
 table.wx-games td.num, table.wx-games th.num { text-align: right; }
@@ -383,9 +391,9 @@ table.wx-games td.num, table.wx-games th.num { text-align: right; }
 .inj-list { list-style: none; margin: 0; padding: 0; }
 .inj-row { display: grid; grid-template-columns: 84px 34px 1fr; gap: 6px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
 .inj-row:last-child { border-bottom: 0; }
-.inj-row .pos-pill { font-size: 10px; padding: 1px 0; text-align: center; }
+.inj-row .pos-tag { font-size: 10px; text-align: center; }
 .inj-name { min-width: 0; overflow-wrap: anywhere; } .inj-name .link { font-size: inherit; font-weight: 600; text-align: left; }
-.inj-badge { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; text-align: center; white-space: nowrap; justify-self: start; }
+.inj-badge { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 6px; text-align: center; white-space: nowrap; justify-self: start; }
 .inj-badge.out { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
 .inj-badge.doubt { background: color-mix(in srgb, #ea580c 16%, transparent); color: #c2410c; }
 .inj-badge.quest { background: var(--warn-bg); color: var(--warn); }
@@ -414,7 +422,7 @@ table.wx-games td.num, table.wx-games th.num { text-align: right; }
 .gt-line { margin-top: -4px; }
 .gt-blow { margin-top: -8px; } .gt-blow.hot b { color: var(--bad); }
 .gt-prop { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 12px; background: var(--chip); min-width: 0; }
-.gt-prop-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; } .gt-prop .side-pill { margin: 0; font-size: 12px; }
+.gt-prop-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; } .gt-prop .side-label { font-size: 13px; }
 .ev-text { color: var(--good); font-weight: 700; }
 .gt-foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--mut); }
 .gt-go { font-size: 13px; font-weight: 700; color: var(--acc); margin-top: auto; }
@@ -742,7 +750,7 @@ input[type="search"] { font-weight: 400; }
 @keyframes skel { 50% { opacity: .45; } }
 
 /* ---------- numbers line up; text columns read left to right ---------- */
-table, .tile-value, .parlay-odds, .parlay-stats dd, .leg-odds, .pill-count, .count-badge, .slip-total, .side-pill, .statusline { font-variant-numeric: tabular-nums; }
+table, .tile-value, .parlay-odds, .parlay-stats dd, .leg-odds, .pill-count, .count-badge, .slip-total, .side-label, .statusline { font-variant-numeric: tabular-nums; }
 @media (min-width: 701px) {
   .t-picks th:nth-child(2), .t-picks td:nth-child(2), .t-picks th:nth-child(3), .t-picks td:nth-child(3),
   .t-proj th:nth-child(2), .t-proj td:nth-child(2), .t-proj th:nth-child(3), .t-proj td:nth-child(3),
@@ -944,7 +952,7 @@ footer a { color: var(--ink); font-weight: 600; text-decoration: none; } footer 
 .why-steps .w-e.up::before { content: "▲ "; font-size: 9px; color: var(--mut); } .why-steps .w-e.down::before { content: "▼ "; font-size: 9px; color: var(--mut); }
 .why-steps .w-total { border-top: 1px dashed var(--line); margin-top: 2px; } .why-steps .w-total .w-e { font-weight: 800; }
 .why-ctx { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 0; border-top: 1px solid var(--line); font-size: 12px; color: var(--mut); }
-.why-ctx .mgrade { margin-left: 0; flex: none; }
+.why-ctx .mgrade { flex: none; }
 @media (max-width: 480px) { .why-steps li { grid-template-columns: 84px 1fr auto; gap: 8px; } }
 .hit-splits { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .hit-splits .hs { display: flex; flex-direction: column; padding: 5px 9px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); font-size: 11px; color: var(--mut); line-height: 1.3; }
@@ -1033,8 +1041,7 @@ header .sub a { color: var(--mut); font-weight: 500; text-decoration: none; } he
 .promo-input { display: flex; align-items: center; gap: 6px; } .promo-input .auth-input { width: 80px; } .promo-cap .auth-input { width: 120px; }
 .promo-why { font-size: 12px; margin: 0; flex: 1 1 200px; }
 .promo .err { font-size: 12px; margin: 0; }
-.bet-pill { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: var(--chip); color: var(--mut); white-space: nowrap; }
-.add-results .bet-pill, .add-player .bet-pill { margin-left: 6px; }
+.add-results .badge, .add-player .badge { margin-left: 6px; }
 .add-late { font-size: 13px; margin: 4px 0 0; }
 
 .bets-views { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

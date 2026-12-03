@@ -12,7 +12,7 @@ import EmptyState, { LoadError, type PreviewGame } from "./EmptyState";
 import HowToRead from "./HowToRead";
 import Info from "./Info";
 import MatchupGrade from "./MatchupGrade";
-import SidePill from "./SidePill";
+import SideLabel from "./SideLabel";
 import Skeleton from "./Skeleton";
 import SortBar from "./SortBar";
 
@@ -31,16 +31,16 @@ function Row({ r, onSelect, chip, top }: { r: KingRow; onSelect: Select; chip: b
         <div className="pcell">
           <Avatar name={r.name} size={34} />
           <div>
-            <b>{r.name}</b> <span className="pos-pill">{r.pos}</span> <span className="mut">{r.team}</span>
+            <b>{r.name}</b> <span className="pos-tag">{r.pos}</span>&nbsp;<span className="mut">{r.team}</span>
             {r.status && <span className="q"> {r.status}</span>}
-            {chip && r.sleeper && <span className="flag with" title="Outside the slate's top five projections, with a soft matchup and a real chance to lead">Sleeper</span>}
+            {chip && r.sleeper && <span className="badge good flag" title="Outside the slate's top five projections, with a soft matchup and a real chance to lead">Sleeper</span>}
             <br /><span className="mut">{matchup(r.opp, r.home)} · {kickoff(r.gameday, r.gametime)}</span>
-            <MatchupGrade kind="pra" pos={r.pos} opp={r.opp} rank={r.dvp_rank} n={r.dvp_n} side="Over" quiet />
+            <span className="row-ctx"><MatchupGrade kind="pra" pos={r.pos} opp={r.opp} rank={r.dvp_rank} n={r.dvp_n} side="Over" quiet /></span>
           </div>
         </div>
       </td>
       <td className="c-market">#{r.proj_rank} projected</td>
-      <td>{p ? <><SidePill kind="pra" side="Over" line={p.line} /><br /><span className="mut">{americanOdds(p.odds)} · <BookName book={p.book} size={14} /></span></>
+      <td>{p ? <><SideLabel kind="pra" side="Over" line={p.line} /><br /><span className="mut">{americanOdds(p.odds)} · <BookName book={p.book} size={14} /></span></>
         : <span className="mut">no PRA line</span>}</td>
       <td data-label="Proj PRA"><b>{fmtProj("pra", r.mu)}</b><br /><span className="mut">{fmtSd("pra", r.sd)}</span></td>
       <td data-label="Top 3">{pct(r.p_top3, 0)}</td>

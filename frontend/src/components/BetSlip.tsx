@@ -12,7 +12,7 @@ import BookBadge from "./BookBadge";
 import Sheet from "./Sheet";
 import TrackBetSheet from "./TrackBetSheet";
 import { openSignIn } from "./SignIn";
-import SidePill from "./SidePill";
+import SideLabel from "./SideLabel";
 import { namesItself, KIND_SHORT, americanOdds, pct, playLabel, signedPct, timeAgo } from "../format";
 import { gamblyUrl } from "../gambly";
 import { alternativesAtBook, bookCoverage, clusterConflicts, conflicts, bookOptions, groupByBook, combinedLink, legLink, slipLinksText, linkStatus, openProgress, parlay, parseStake, priceDrift, rebook, sameGame, slipHitChance, toAmerican, toWin, withLinks, type BookOption, type Leg } from "../slip";
@@ -236,7 +236,7 @@ export default function BetSlip() {
       <div className="slip-leg" key={l.id}>
         <div>
           <b>{l.name}</b> <span className="mut">{l.team} {l.home ? "vs" : "@"} {l.opp}</span><br />
-          <SidePill kind={l.kind} side={l.side} line={l.line} /> {!namesItself(l.kind) && KIND_SHORT[l.kind]}
+          <SideLabel kind={l.kind} side={l.side} line={l.line} /> {!namesItself(l.kind) && KIND_SHORT[l.kind]}
           {l.alt && <span className="alt">alt</span>}<br />
           <label className="bookpick">
             <BookBadge book={l.book} size={20} />
@@ -444,7 +444,7 @@ export default function BetSlip() {
                   const alts = alternativesAtBook(ladderFor(l), l, target);
                   return (
                     <div className="suggest-leg" key={l.id}>
-                      <div><b>{l.name}</b> <SidePill kind={l.kind} side={l.side} line={l.line} /> {!namesItself(l.kind) && <span className="mut">{KIND_SHORT[l.kind]}</span>}</div>
+                      <div><b>{l.name}</b> <SideLabel kind={l.kind} side={l.side} line={l.line} /> {!namesItself(l.kind) && <span className="mut">{KIND_SHORT[l.kind]}</span>}</div>
                       {alts.length ? (
                         <div className="chips">
                           {alts.map((o) => (

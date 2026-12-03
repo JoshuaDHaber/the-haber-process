@@ -22,7 +22,7 @@ export function matchupText(kind: Kind, pos: string, opp: string, rank: number, 
   return `${opp}: ${where} of ${n} vs ${group} for ${stat}${how}.`;
 }
 
-/** The letter grade as a chip like the weather chip, toned for the side: a soft matchup helps an Over and hurts an
+/** The letter grade as a note beside the weather, toned for the side: a soft matchup helps an Over and hurts an
  *  Under. `quiet` leaves out a middling C (the board, where every row would otherwise carry one). */
 export default function MatchupGrade({ kind, pos, opp, rank, n, factor, slot, side, quiet }: {
   kind: Kind; pos: string; opp: string; rank?: number | null; n?: number | null; factor?: number | null; slot?: string | null; side?: "Over" | "Under"; quiet?: boolean;
@@ -33,7 +33,7 @@ export default function MatchupGrade({ kind, pos, opp, rank, n, factor, slot, si
   const soft = g === "A" || g === "B", tough = g === "D" || g === "F";
   const tone = side === "Under" ? (tough ? " up" : soft ? " down" : "") : side ? (soft ? " up" : tough ? " down" : "") : "";
   return (
-    <span className={`wx-chip mgrade${tone}`} title={`${matchupText(kind, pos, opp, rank, n, factor, slot)} Context, not an edge: the projection already uses this defense.`}>
+    <span className={`row-meta mgrade${tone}`} title={`${matchupText(kind, pos, opp, rank, n, factor, slot)} Context, not an edge: the projection already uses this defense.`}>
       Matchup {g}
     </span>
   );

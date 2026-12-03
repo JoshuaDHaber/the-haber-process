@@ -100,7 +100,7 @@ export default function SoftSpots({ league, onSelect, games }: { league: League;
                 <div className="spot-h">
                   <TeamLogo team={s.defense} league={league} size={24} />
                   <b>{s.defense}</b><span className="mut">vs {spotWho(s.key)}</span>
-                  <span className={`wx-chip mgrade${tone}`}>Matchup {s.grade}</span>
+                  <span className={`row-meta mgrade${tone}`}>Matchup {s.grade}</span>
                 </div>
                 {t.allowed && <p className="spot-allowed">{t.allowed}</p>}
                 <p className="mut spot-usual">{t.vsUsual}</p>

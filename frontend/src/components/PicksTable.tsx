@@ -11,10 +11,10 @@ import Avatar from "./Avatar";
 import SortBar, { SortTh } from "./SortBar";
 import Spark from "./Spark";
 import MatchupGrade from "./MatchupGrade";
-import WeatherChip from "./WeatherChip";
+import WeatherNote from "./WeatherNote";
 import { BookName } from "./BookBadge";
 import Info, { type Term } from "./Info";
-import SidePill from "./SidePill";
+import SideLabel from "./SideLabel";
 
 
 /** A side the projection seems to argue against (an Under with the average over the line): the model's typical game
@@ -89,23 +89,23 @@ export default function PicksTable({ picks, onSelect, weather = {}, empty, limit
                 <div className="pcell">
                   <Avatar name={p.name} size={34} />
                   <div>
-                    <b>{p.name}</b> <span className="pos-pill">{p.pos}</span> <span className="mut">{p.team}</span>
+                    <b>{p.name}</b> <span className="pos-tag">{p.pos}</span>&nbsp;<span className="mut">{p.team}</span>
                     {p.status && <span className="q"> {p.status}</span>}
-                    {p.flagged && <span className="flag" title={flagChip(p).title}>{flagChip(p).label}</span>}
-                    {p.related.length > 0 && <span className="flag related" title={`Moves with this pick: ${p.related.map((r) => `${KIND_LABEL[r.kind]} ${playLabel(r.kind, r.side, r.line)} (${signedPct(r.ev)} EV)`).join(", ")}. Open the player for all his plays.`}>+{p.related.length} related</span>}
-                    {!!p.steam && <span className={`flag ${p.steam > 0 ? "with" : "against"}`} title={`Between the last two odds fetches, three or more books moved this line ${p.steam > 0 ? "toward" : "away from"} this side and none moved the other way.`}>{p.steam > 0 ? "steam with" : "steam against"}</span>}
-                    {p.teammate_out && <span className="flag" title={isNba(p.kind)
+                    {p.flagged && <span className="badge warn flag" title={flagChip(p).title}>{flagChip(p).label}</span>}
+                    {p.related.length > 0 && <span className="related-note" title={`Moves with this pick: ${p.related.map((r) => `${KIND_LABEL[r.kind]} ${playLabel(r.kind, r.side, r.line)} (${signedPct(r.ev)} EV)`).join(", ")}. Open the player for all his plays.`}>+{p.related.length} related</span>}
+                    {!!p.steam && <span className={`badge flag ${p.steam > 0 ? "good" : "bad"}`} title={`Between the last two odds fetches, three or more books moved this line ${p.steam > 0 ? "toward" : "away from"} this side and none moved the other way.`}>{p.steam > 0 ? "steam with" : "steam against"}</span>}
+                    {p.teammate_out && <span className="badge warn flag" title={isNba(p.kind)
                       ? `${p.teammate_out} out: the projection already hands this player his share of their minutes and production (see "Why" in the player drawer).`
                       : `${p.teammate_out} out (first game): the model doesn't hand his targets to teammates. In past games like this, receivers averaged a few more yards than projected, from occasional big games, but beat their projection no more often than usual.`}>teammate out</span>}
                     <br /><span className="mut">{matchup(p.opp, p.home)} · {kickoff(p.gameday, p.gametime)}</span>
-                    {!isYesNo(p.kind) && <WeatherChip weather={weather[p.game_id]} wx={p.wx} />}
-                    <MatchupGrade kind={p.kind} pos={p.pos} opp={p.opp} rank={p.dvp_rank} n={p.dvp_n} slot={p.dvp_slot} side={p.side} quiet />
+                    <span className="row-ctx">{!isYesNo(p.kind) && <WeatherNote weather={weather[p.game_id]} wx={p.wx} />}
+                      <MatchupGrade kind={p.kind} pos={p.pos} opp={p.opp} rank={p.dvp_rank} n={p.dvp_n} slot={p.dvp_slot} side={p.side} quiet /></span>
                   </div>
                 </div>
               </td>
               <td className="c-market">{KIND_LABEL[p.kind]}</td>
               <td>
-                <SidePill kind={p.kind} side={p.side} line={p.line} /><br /><span className="mut">{americanOdds(p.odds)} · <BookName book={p.book} size={14} /></span>
+                <SideLabel kind={p.kind} side={p.side} line={p.line} /><br /><span className="mut">{americanOdds(p.odds)} · <BookName book={p.book} size={14} /></span>
                 {why && <span className="pick-why">{why}</span>}
               </td>
               <td data-label="Proj">{fmtProj(p.kind, p.mu)}{!isYesNo(p.kind) && <><br /><span className="mut">{fmtSd(p.kind, p.sd)}</span></>}

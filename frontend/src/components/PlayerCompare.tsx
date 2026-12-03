@@ -12,7 +12,7 @@ import Avatar from "./Avatar";
 import { FavStar } from "./icons";
 import { openSignIn } from "./SignIn";
 import Spark from "./Spark";
-import WeatherChip from "./WeatherChip";
+import WeatherNote from "./WeatherNote";
 
 /** Up to this many players side by side. */
 export const MAX_COMPARE = 4;
@@ -103,7 +103,7 @@ export default function PlayerCompare({ onSelect, weather = {} }: { onSelect: (i
                 <li key={h.player_id} role="option" aria-selected={i === active} className={i === active ? "on" : ""}
                   onMouseEnter={() => setActive(i)} onMouseDown={(e) => { e.preventDefault(); add(h); }}>
                   <Avatar name={h.name} src={h.headshot} size={30} />
-                  <span><b>{h.name}</b> <span className="pos-pill">{h.pos}</span> <span className="mut">{h.team}</span></span>
+                  <span><b>{h.name}</b> <span className="pos-tag">{h.pos}</span>&nbsp;<span className="mut">{h.team}</span></span>
                   {!h.projected && <small className="mut cmp-tag">{noGame}</small>}
                 </li>
               ))}
@@ -156,8 +156,8 @@ export default function PlayerCompare({ onSelect, weather = {} }: { onSelect: (i
                       </button>
                       <Avatar name={h.name} src={h.headshot} size={48} />
                       <b>{h.name}</b>
-                      <span><span className="pos-pill">{h.pos}</span> {p?.team ?? h.team}</span>
-                      <small className="mut">{p ? <>{matchup(p.opp, p.home)}{nba ? ` · ${kickoff(p.gameday, p.gametime)}` : <WeatherChip weather={weather[p.game_id]} wx={p.wx} />}</> : projections.isLoading ? "…" : noGame}</small>
+                      <span><span className="pos-tag">{h.pos}</span> {p?.team ?? h.team}</span>
+                      <small className="mut">{p ? <>{matchup(p.opp, p.home)}{nba ? ` · ${kickoff(p.gameday, p.gametime)}` : <span className="row-ctx"><WeatherNote weather={weather[p.game_id]} wx={p.wx} /></span>}</> : projections.isLoading ? "…" : noGame}</small>
                       {p?.status && <small className="q">{p.status}</small>}
                     </th>
                   );
