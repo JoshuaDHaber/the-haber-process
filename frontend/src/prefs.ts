@@ -8,28 +8,11 @@ export interface Prefs {
   game_book: string;
   one_per_player: boolean;
   detailed_cards: boolean;
-  /** The order of the main sections in the top bar and phone tab bar (signed-in accounts reorder them on Preferences). */
-  tab_order: MainTab[];
 }
 export type PrefKey = keyof Prefs;
 
-/** The sections outside the More menu, the same in both leagues, in their usual order. */
-export const MAIN_TABS = ["games", "picks", "parlays", "hot", "projections"] as const;
-export type MainTab = typeof MAIN_TABS[number];
-/** A saved order made whole: unknown sections dropped, any it lacks (added since) after it in their usual place. */
-export function fullTabOrder(order: readonly string[]): MainTab[] {
-  const known = order.filter((t, i): t is MainTab => (MAIN_TABS as readonly string[]).includes(t) && order.indexOf(t) === i);
-  return [...known, ...MAIN_TABS.filter((t) => !known.includes(t))];
-}
-/** A league's section list in the visitor's order: the main sections reordered in place, the rest (More) where they were. */
-export function orderTabs<T extends string>(tabs: [T, string][], order: readonly string[]): [T, string][] {
-  const main = tabs.filter(([k]) => order.includes(k)).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b));
-  return tabs.map((t) => (order.includes(t[0]) ? main.shift()! : t));
-}
-
 export const PREFERRED_GAME_BOOK = "FanDuel";
-export const DEFAULTS: Prefs = { theme: "auto", game_book: PREFERRED_GAME_BOOK, one_per_player: true, detailed_cards: false,
-  tab_order: [...MAIN_TABS] };
+export const DEFAULTS: Prefs = { theme: "auto", game_book: PREFERRED_GAME_BOOK, one_per_player: true, detailed_cards: false };
 
 // [storage key, read, write]: the formats the app already used
 const STORE: { [K in PrefKey]: [string, (raw: string | null) => Prefs[K], (v: Prefs[K]) => string | null] } = {
@@ -37,7 +20,6 @@ const STORE: { [K in PrefKey]: [string, (raw: string | null) => Prefs[K], (v: Pr
   game_book: ["gameBook", (r) => r || PREFERRED_GAME_BOOK, (v) => v],
   one_per_player: ["picks-one-per-player", (r) => r !== "0", (v) => (v ? "1" : "0")],
   detailed_cards: ["picks-detailed-cards", (r) => r === "1", (v) => (v ? "1" : "0")],
-  tab_order: ["tab-order", (r) => (r ? fullTabOrder(r.split(",")) : DEFAULTS.tab_order), (v) => (v.join() === MAIN_TABS.join() ? null : v.join())],
 };
 
 function read(): Prefs {

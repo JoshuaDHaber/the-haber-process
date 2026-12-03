@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { api, type Filters, type Kind, type Meta } from "./api";
-import { useSettingsReady } from "./auth";
+import { useAuth, useSettingsReady } from "./auth";
 import { slateQueries } from "./slateQueries";
 import BetSlip from "./components/BetSlip";
 import Controls from "./components/Controls";
@@ -27,7 +27,9 @@ import HowToRead from "./components/HowToRead";
 import PageHead from "./components/PageHead";
 import MyBets from "./components/MyBets";
 import Preferences from "./components/Preferences";
-import { orderTabs, PREFERRED_GAME_BOOK, useBoardBook, usePref } from "./prefs";
+import { PREFERRED_GAME_BOOK, useBoardBook, usePref } from "./prefs";
+import { groupOf, groupTarget, rememberTab, type NavGroup } from "./nav";
+import SectionTabs from "./components/SectionTabs";
 import ResponsibleGaming from "./components/ResponsibleGaming";
 import TopBar from "./components/TopBar";
 import TopTiles, { type Tile } from "./components/TopTiles";
@@ -52,13 +54,21 @@ const PlayerDrawer = lazy(() => importOrReload(() => import("./components/Player
 const AdminPage = lazy(() => importOrReload(() => import("./components/AdminPage")));
 const NbaApp = lazy(() => importOrReload(() => import("./NbaApp")));
 type Tab = "games" | "picks" | "hot" | "parlays" | "promos" | "injuries" | "spots" | "market" | "projections" | "compare" | "model" | "admin" | "about" | "account" | "bets";
-const TABS: [Tab, string][] = [["games", "Games"], ["picks", "Best props"], ["parlays", "Parlays"], ["hot", "Who's Hot"], ["promos", "Promos"], ["injuries", "Injuries"], ["spots", "Soft spots"], ["market", "Market"], ["projections", "Projections"],
-  ["compare", "Compare"], ["model", "Model check"], ["about", "About"], ["admin", "Admin"]];
-/** Sections under the top bar's More menu. */
-const MORE: Tab[] = ["promos", "injuries", "spots", "market", "compare", "model", "about", "admin"];
-/** Sections only the site owner sees (signed in with an ADMIN_EMAILS account): meta.can_write. Model check is public; its
- *  graded-picks cards stay the owner's (/api/grades answers 403 to everyone else). */
-const OWNER_ONLY: Tab[] = ["admin"];
+/** The top bar's five groups (the phone's bottom bar has the first three, the rest under More). Picks and Research show
+ *  their sections as sub-tabs on the page; every section keeps its own URL. My bets, Preferences and Admin live in the
+ *  account menu. */
+const GROUPS: NavGroup<Tab>[] = [
+  { key: "games", label: "Games", tabs: ["games"] },
+  { key: "picks", label: "Picks", tabs: ["picks", "parlays", "hot", "promos"] },
+  { key: "research", label: "Research", tabs: ["projections", "compare", "spots", "market", "injuries"] },
+  { key: "model", label: "Model", tabs: ["model"] },
+  { key: "about", label: "About", tabs: ["about"] },
+];
+/** The owner's Admin page, along the top only when the account menu doesn't carry it (the admin password, or localhost). */
+const ADMIN_GROUP: NavGroup<Tab> = { key: "admin", label: "Admin", tabs: ["admin"] };
+/** Each section's name as a sub-tab. */
+const SUB_LABEL: Partial<Record<Tab, string>> = { picks: "Best props", parlays: "Parlays", hot: "Who's Hot", promos: "Promos", projections: "Projections",
+  compare: "Compare", spots: "Soft spots", market: "Market", injuries: "Injuries" };
 /** Each section's page title (Best props and Parlays add their sportsbook picker). */
 const TITLE: Record<Tab, string> = { games: "This week's games", picks: "Best props", hot: "Who's Hot", parlays: "Parlays", promos: "Promos", injuries: "Injury report", spots: "Soft spots", market: "Prop market", projections: "Projections",
   compare: "Compare players", model: "Model check", about: "About this project", admin: "Admin", account: "Preferences", bets: "My bets" };
@@ -108,7 +118,7 @@ function PublicApp() {
   const { selected, open: select, close: closePlayer, remember: rememberKind } = useSelectedPlayer();
   // the game page's sportsbook: a preference, remembered in this browser and the account (prefs.ts)
   const [gameBook, setGameBook] = usePref("game_book");
-  const [tabOrder] = usePref("tab_order");
+  const user = useAuth()?.user;
   const debounced = useDebounced(filters, 250);
   // which promotion the Promos page shows (Early win by default), and King of the Endzone's game (the next to kick off by default)
   const [promo, setPromo] = useState<Promo>(() => (param("promo") === "endzone" ? "endzone" : "early-win"));
@@ -208,6 +218,13 @@ function PublicApp() {
   const latestOdds = oddsAt;
   const pricedPage = knownPath && (!!openedGame || tab === "games" || tab === "picks" || tab === "hot" || tab === "parlays" || tab === "promos");
   const href = (t: Tab) => leaguePath("nfl", SLUGS[t]);
+  // the top bar shows groups: each opens at the sub-tab last used in it this visit
+  const groups = m.can_write && !user?.is_admin ? [...GROUPS, ADMIN_GROUP] : GROUPS;
+  const group = knownPath ? groupOf(groups, tab) : undefined;
+  if (group) rememberTab("nfl", groups, tab);
+  const groupTab = (k: string): Tab => { const g = groups.find((x) => x.key === k); return g ? groupTarget("nfl", g) : (k as Tab); };
+  const onGroup = (k: string) => goTab(groupTab(k));
+  const groupHref = (k: string) => href(groupTab(k));
   // when the next scheduled sync runs, for empty boards to say when to check back
   const nextUpdate = m.auto_sync?.enabled ? m.auto_sync.next_at : null;
   const facts: LiveFacts = { runAt: m.run?.created_at, odds: m.odds, books: m.books, autoSync: m.auto_sync };
@@ -219,7 +236,7 @@ function PublicApp() {
 
   return (
     <div className="wrap">
-      <TopBar tabs={orderTabs(m.can_write ? TABS : TABS.filter(([k]) => !OWNER_ONLY.includes(k)), tabOrder)} home="games" more={MORE} tab={knownPath ? tab : undefined} onTab={goTab} href={href} />
+      <TopBar tabs={groups.map((g): [string, string] => [g.key, g.label])} home="games" tab={knownPath ? group?.key ?? tab : undefined} onTab={onGroup} href={groupHref} />
       <main id="main" tabIndex={-1}>
       <p className="statusline">
         {m.run ? `${m.run.season} Week ${m.run.week} · projections ${timeAgo(m.run.created_at)}` : "No projections yet"}
@@ -242,6 +259,7 @@ function PublicApp() {
           onBack={() => (pushedGame.current ? window.history.back() : openGame(null))}
           onSelect={(id, kind, pick) => select({ id, kind, pick })} />
       ) : !knownPath ? <NotFound home={href("games")} homeLabel="Go to this week's games" onHome={() => goTab("games")} /> : <>
+      {group && group.tabs.length > 1 && <SectionTabs label={group.label} tabs={group.tabs.map((t): [Tab, string] => [t, SUB_LABEL[t] ?? TITLE[t]])} tab={tab} href={href} onTab={goTab} />}
       <PageHead title={
         tab === "picks" ? <>Best props at <BookSelect inline books={m.books} book={filters.book} allLabel="every book" onChange={(b) => setFilters({ ...filters, book: b })} /></>
           : tab === "hot" ? <>Who's Hot at <BookSelect inline books={m.books} book={filters.book} allLabel="every book" onChange={(b) => setFilters({ ...filters, book: b })} /></>
