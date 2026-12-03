@@ -2,7 +2,7 @@ import { IconCalendarOff, IconClock } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useMemo, useState } from "react";
 import { api, type MoneylineGame, type MoneylineSide } from "../api";
-import { americanOdds, kickoff, matchup, pct, signedPct, slatePhrase } from "../format";
+import { kickoff, matchup, pct, slatePhrase } from "../format";
 import type { League } from "../league";
 import { useLeague } from "../LeagueContext";
 import { sidePick } from "../moneyline";
@@ -16,6 +16,7 @@ import { MoneylineAdd } from "./Moneylines";
 import Skeleton from "./Skeleton";
 import SortBar from "./SortBar";
 import { PickAvatar } from "./TeamLogo";
+import Tick from "./Tick";
 
 /** Per league: the leads an early-win promo might ask for, FanDuel's own (backend nba/lead.THRESHOLD, engine/early_win.THRESHOLD),
  *  and how far back the largest leads the chances are fitted on go. NFL leads under 14 run high (touchdowns jump the score by 7). */
@@ -108,11 +109,11 @@ export default function TokenBoard({ book, marketWeight, gameIds, pills, nextUpd
                       </div>
                     </td>
                     <td data-label="This season" className="mut" title="Games this season, how many the team led by this much at some point, and how many of those it still lost"><SeasonRecord s={s} /></td>
-                    <td>{s.odds == null ? <span className="mut">no line</span> : <><b>{americanOdds(s.odds)}</b><br /><span className="mut"><BookName book={s.book!} size={14} /></span></>}</td>
+                    <td>{s.odds == null ? <span className="mut">no line</span> : <><b><Tick id={`ml|${g.game_id}|${s.team}|${s.book}`} what="odds" v={s.odds} /></b><br /><span className="mut"><BookName book={s.book!} size={14} /></span></>}</td>
                     <td data-label={`Up ${lead}`}><b>{pct(t.p_lead, 0)}</b><span className="meter" aria-hidden><i style={{ width: `${Math.min(100, t.p_lead * 100)}%` }} /></span></td>
                     <td data-label="Win prob">{pct(s.prob, 0)}</td>
                     <td data-label="Cashes"><b>{pct(t.p_cash, 0)}</b></td>
-                    <td className="c-ev">{t.ev == null ? <span className="mut">–</span> : <span className={`ev-pill${t.ev < 0 ? " neg" : ""}`}>{signedPct(t.ev)}</span>}
+                    <td className="c-ev">{t.ev == null ? <span className="mut">–</span> : <span className={`ev-pill${t.ev < 0 ? " neg" : ""}`}><Tick id={`token|${g.game_id}|${s.team}|${s.book}`} what="ev" v={t.ev} /></span>}
                       <MoneylineAdd pick={sidePick(g, s)} /></td>
                   </tr>
                 );

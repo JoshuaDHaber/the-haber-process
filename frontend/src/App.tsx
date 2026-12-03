@@ -12,7 +12,7 @@ import Injuries from "./components/Injuries";
 import ParlayTiles from "./components/ParlayTiles";
 import PicksTable from "./components/PicksTable";
 import ProjectionsTable from "./components/ProjectionsTable";
-import { isYesNo, KIND_LABEL, americanOdds, fmtProj, fmtSd, marketLabel, projCaption, matchup, playLabel, signedPct, timeAgo } from "./format";
+import { isYesNo, KIND_LABEL, americanOdds, fmtProj, fmtSd, marketLabel, projCaption, matchup, playLabel, timeAgo } from "./format";
 import { useLeague } from "./LeagueContext";
 import BookSelect from "./components/BookSelect";
 import Freshness, { StaleBanner, latestFetch, oddsLevel } from "./components/Freshness";
@@ -40,6 +40,8 @@ import Skeleton from "./components/Skeleton";
 import { LoadError } from "./components/EmptyState";
 import { BASE } from "./env";
 import { withTransition } from "./viewTransition";
+import Tick from "./components/Tick";
+import { playKey } from "./priceMemory";
 
 // keeps the charting library out of the first load; a tab left open across a deploy reloads to the new build
 const PlayerDrawer = lazy(() => importOrReload(() => import("./components/PlayerDrawer")));
@@ -178,7 +180,7 @@ function PublicApp() {
   const tiles: Tile[] = tab === "picks"
     ? [...(picks.data ?? [])].sort((a, b) => b.ev - a.ev).slice(0, 3).map((p) => ({
       key: `${p.player_id}-${p.kind}-${p.side}`, label: KIND_LABEL[p.kind], name: p.name, meta: `${p.pos} ${p.team} ${matchup(p.opp, p.home)}`,
-      value: <>{playLabel(p.kind, p.side, p.line)} <em>{signedPct(p.ev)} EV</em></>, caption: `${americanOdds(p.odds)} at ${p.book}`,
+      value: <>{playLabel(p.kind, p.side, p.line)} <em><Tick id={playKey(p)} what="ev" v={p.ev} /> EV</em></>, caption: `${americanOdds(p.odds)} at ${p.book}`,
       onClick: () => select({ id: p.player_id, kind: p.kind, pick: { side: p.side, line: p.line, book: p.book } }),
     }))
     : tab === "hot" ? hotTiles(hot.query.data ?? [], (p) => select({ id: p.player_id, kind: p.kind, pick: { side: p.side, line: p.line, book: p.book } }))

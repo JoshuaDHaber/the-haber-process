@@ -1,7 +1,7 @@
 import { IconCalendarOff } from "@tabler/icons-react";
 import type { CSSProperties, ReactNode } from "react";
 import type { Game, InjuryReport, MoneylineGame, Pick } from "../api";
-import { KIND_LABEL, americanOdds, kickoff, pct, signedPct, weatherShort, weatherText, notableWeather } from "../format";
+import { KIND_LABEL, kickoff, pct, weatherShort, weatherText, notableWeather } from "../format";
 import { gameStatusCounts } from "./Injuries";
 import { favored } from "./Moneylines";
 import { blowoutAt } from "./Blowout";
@@ -16,6 +16,8 @@ import { favoritesFirst, useFavorites } from "../favorites";
 import SideLabel from "./SideLabel";
 import { routeClick } from "./NavLink";
 import { gameTransitionName } from "../viewTransition";
+import Tick from "./Tick";
+import { playKey } from "../priceMemory";
 
 interface Props {
   games: Game[];
@@ -72,7 +74,7 @@ function Tile({ g, picks, ml, injuries, onOpen, favs }: { g: Game; picks: Pick[]
         <span className="tile-label">Top prop</span>
         {top ? <>
           <span className="gt-prop-main"><b>{top.name}</b> <SideLabel kind={top.kind} side={top.side} line={top.line} /></span>
-          <span className="mut">{KIND_LABEL[top.kind]} · {americanOdds(top.odds)} <BookName book={top.book} size={14} /> · <span className="ev-text">{signedPct(top.ev)} EV</span></span>
+          <span className="mut">{KIND_LABEL[top.kind]} · <Tick id={playKey(top)} what="odds" v={top.odds} /> <BookName book={top.book} size={14} /> · <span className="ev-text"><Tick id={playKey(top)} what="ev" v={top.ev} /> EV</span></span>
         </> : <span className="mut">No +EV props yet</span>}
       </span>
       <span className="gt-foot">

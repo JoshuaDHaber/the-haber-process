@@ -2,7 +2,7 @@ import { IconCalendarOff, IconClock } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { api, type KingRow, type Pick } from "../api";
-import { americanOdds, fmtProj, fmtSd, kickoff, matchup, pct, signedPct, slatePhrase } from "../format";
+import { fmtProj, fmtSd, kickoff, matchup, pct, slatePhrase } from "../format";
 import { chance, fair, meterWidth } from "../promo";
 import { checkBack, localWhen } from "../sync";
 import { useSort } from "../useSort";
@@ -15,6 +15,7 @@ import MatchupGrade from "./MatchupGrade";
 import SideLabel from "./SideLabel";
 import Skeleton from "./Skeleton";
 import SortBar from "./SortBar";
+import Tick from "./Tick";
 
 /** Rows on the main board; sleepers get their own list underneath. */
 const TOP_ROWS = 15;
@@ -40,13 +41,13 @@ function Row({ r, onSelect, chip, top }: { r: KingRow; onSelect: Select; chip: b
         </div>
       </td>
       <td className="c-market">#{r.proj_rank} projected</td>
-      <td>{p ? <><SideLabel kind="pra" side="Over" line={p.line} /><br /><span className="mut">{americanOdds(p.odds)} · <BookName book={p.book} size={14} /></span></>
+      <td>{p ? <><SideLabel kind="pra" side="Over" line={p.line} /><br /><span className="mut"><Tick id={`pra|${r.name}|${p.line}|${p.book}`} what="odds" v={p.odds} /> · <BookName book={p.book} size={14} /></span></>
         : <span className="mut">no PRA line</span>}</td>
       <td data-label="Proj PRA"><b>{fmtProj("pra", r.mu)}</b><br /><span className="mut">{fmtSd("pra", r.sd)}</span></td>
       <td data-label="Top 3">{pct(r.p_top3, 0)}</td>
       <td data-label="Leads slate"><b>{chance(r.p_top)}</b><span className="meter" aria-hidden><i style={{ width: meterWidth(r.p_top, top) }} /></span>
         <span className="mut">fair {fair(r.p_top)}</span></td>
-      <td className={`c-ev${p ? "" : " no-price"}`}>{p ? <span className={`ev-pill${p.ev < 0 ? " neg" : ""}`} title="EV of his PRA over at this price">{signedPct(p.ev)}</span> : <span className="mut">–</span>}</td>
+      <td className={`c-ev${p ? "" : " no-price"}`}>{p ? <span className={`ev-pill${p.ev < 0 ? " neg" : ""}`} title="EV of his PRA over at this price"><Tick id={`pra|${r.name}|${p.line}|${p.book}`} what="ev" v={p.ev} /></span> : <span className="mut">–</span>}</td>
     </tr>
   );
 }

@@ -1164,6 +1164,12 @@ header .sub a { color: var(--mut); font-weight: 500; text-decoration: none; } he
   .t-hot-teams .c-ev .add { margin: 0 0 0 6px; }
 }
 /* red and green on this site mean EV: a run the price has already caught up with reads red */
+/* a price or EV a refresh just moved (Tick.tsx): a short highlight, then a small ▲ or ▼ for the rest of the minute */
+.tick { display: inline-flex; align-items: baseline; gap: 2px; border-radius: 4px; animation: tick-flash 2.4s ease-out; }
+.tick-arrow { font-size: .62em; line-height: 1; transform: translateY(-.15em); }
+.tick.up .tick-arrow { color: var(--good); } .tick.down .tick-arrow { color: var(--bad); }
+.tick.up { --tick: var(--good); } .tick.down { --tick: var(--bad); }
+@keyframes tick-flash { 0%, 35% { background: color-mix(in srgb, var(--tick) 22%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tick) 22%, transparent); } }
 .ev-pill.neg { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
 .v-track { margin: 10px 0 0; text-align: center; } .v-track .link { font-size: 13px; font-weight: 600; }
 .bets-export { margin-left: auto; text-decoration: none; }

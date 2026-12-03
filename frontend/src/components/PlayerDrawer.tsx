@@ -6,7 +6,7 @@ import { useAuth } from "../auth";
 import { useBetSlip } from "../BetSlipContext";
 import { MAX_FAV_PLAYERS, toggleFavPlayer, useFavorites } from "../favorites";
 import { getLeague } from "../league";
-import { DOUBLE_NEED, isDouble, isYesNo, KIND_LABEL, KIND_SHORT, americanOdds, effText, fmtEdge, fmtProj, fmtSd, isCount, isNba, matchup, pct, playLabel, signedPct,
+import { DOUBLE_NEED, isDouble, isYesNo, KIND_LABEL, KIND_SHORT, effText, fmtEdge, fmtProj, fmtSd, isCount, isNba, matchup, pct, playLabel,
   timeAgo, unit, volLabel, weatherText, wxEffect } from "../format";
 import { hitRate, hitSplits, hits, seasonStarts, withGaps, type LogBar } from "../gameLog";
 import { useOverflowFade } from "../useOverflowFade";
@@ -22,6 +22,7 @@ import VsDefense from "./VsDefense";
 import { FavStar } from "./icons";
 import { openSignIn } from "./SignIn";
 import { HitSplits, WhyPanel, baseRateFor } from "./Why";
+import Tick from "./Tick";
 
 interface Props {
   playerId: string; initialKind: Kind;
@@ -293,11 +294,11 @@ function Verdict({ kind, mu, play, picked, book, ctx, loading, stale, onLeave }:
           {!isYesNo(kind) && <span className="mut"> {KIND_LABEL[kind].toLowerCase()}</span>}
           {play.row.alt && <span className="alt">alt</span>}
         </div>
-        <div className="v-price"><span className="odds">{americanOdds(play.q.odds)}</span><BookName book={play.row.book} size={16} /></div>
+        <div className="v-price"><span className="odds"><Tick id={`${ctx.playerId}|${kind}|${play.side}|${play.row.line}|${play.row.book}`} what="odds" v={play.q.odds} /></span><BookName book={play.row.book} size={16} /></div>
       </div>
       <div className="v-stats">
         <span>Win prob <b>{pct(play.q.prob)}</b></span>
-        <span>EV <b className={`ev-text ${plus ? "pos" : ""}`}>{signedPct(play.q.ev)}</b></span>
+        <span>EV <b className={`ev-text ${plus ? "pos" : ""}`}><Tick id={`${ctx.playerId}|${kind}|${play.side}|${play.row.line}|${play.row.book}`} what="ev" v={play.q.ev} /></b></span>
         {!isYesNo(kind) && <span>Model <b>{fmtProj(kind, mu)}</b> vs line <b>{play.row.line}</b></span>}
       </div>
       {stale && <p className="v-stale">This price is from {timeAgo(stale)}. Check it at the book before betting.</p>}
