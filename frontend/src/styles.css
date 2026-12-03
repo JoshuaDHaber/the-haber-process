@@ -817,6 +817,22 @@ footer a { color: var(--ink); font-weight: 600; text-decoration: none; } footer 
   button.tile:hover, button.tile:focus-visible, .gt:hover, .gt:focus-visible { transform: none; }
   .skel i { animation: none; }
 }
+/* ---------- page transitions (viewTransition.ts): the page cross-fades, a game card grows into its game page's header, the
+   player drawer slides in. Browsers without view transitions, and reduced motion, switch at once. ---------- */
+/* the bars and the betslip button stay put while the page under them changes */
+.topbar { view-transition-name: topbar; } .bnav { view-transition-name: bottom-nav; } .slip-fab { view-transition-name: slip-fab; }
+.drawer { view-transition-name: drawer; }
+.gt, .go-head { view-transition-class: game; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .16s; }
+::view-transition-group(*) { animation-duration: .3s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+/* a card and a header aren't the same shape: crop rather than stretch them while one becomes the other */
+::view-transition-old(*.game), ::view-transition-new(*.game) { height: 100%; object-fit: cover; object-position: left top; animation-duration: .2s; }
+@media (min-width: 701px) {
+  ::view-transition-new(drawer):only-child { animation: vt-drawer-in .3s cubic-bezier(.2, .8, .2, 1); }
+  ::view-transition-old(drawer):only-child { animation: vt-drawer-out .2s ease-in both; }
+}
+@keyframes vt-drawer-in { from { transform: translateX(100%); } }
+@keyframes vt-drawer-out { to { transform: translateX(100%); } }
 /* phones: the highlight cards scroll sideways, so the board starts on the first screen */
 @media (max-width: 700px) {
   .tiles { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 10px; margin-right: -16px; padding: 2px 16px 6px 0; scrollbar-width: none; }

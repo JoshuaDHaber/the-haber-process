@@ -19,6 +19,7 @@ import { prefetchLeague } from "./slateQueries";
 import { prefetchPages } from "./lazyPages";
 import { lastAccount, loadAuth } from "./auth";
 import "./styles.css";
+import { installHistoryTransitions } from "./viewTransition";
 
 const Privacy = lazy(() => importOrReload(() => import("./components/Privacy")));
 /** Pages outside both leagues: where the emailed sign-in link lands, and the privacy policy. */
@@ -87,6 +88,7 @@ function Root() {
   );
 }
 
+installHistoryTransitions();   // back and forward animate (viewTransition.ts); before any view adds its popstate listener
 void loadAuth();    // now, alongside the first render: a signed-in visit's board waits for the account's sportsbook
 holdSharedText();   // a slip from the iPhone Shortcut (/bets#slip=...), before the app reads the address
 ReactDOM.createRoot(document.getElementById("root")!).render(

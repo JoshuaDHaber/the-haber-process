@@ -39,6 +39,7 @@ import { useParlayBoard } from "./useParlayBoard";
 import Skeleton from "./components/Skeleton";
 import { LoadError } from "./components/EmptyState";
 import { BASE } from "./env";
+import { withTransition } from "./viewTransition";
 
 // keeps the charting library out of the first load; a tab left open across a deploy reloads to the new build
 const PlayerDrawer = lazy(() => importOrReload(() => import("./components/PlayerDrawer")));
@@ -92,10 +93,9 @@ function PublicApp() {
     pushedGame.current = !!id;
     const url = window.location.pathname + window.location.search + (id ? `#game=${encodeURIComponent(id)}` : "");
     if (id) window.history.pushState(null, "", url); else window.history.replaceState(null, "", url);
-    setGameId(id);
-    window.scrollTo({ top: 0 });
+    withTransition(() => { setGameId(id); window.scrollTo({ top: 0 }); });
   };
-  const goTab = (t: Tab) => { pushedGame.current = false; setGameId(null); goSection(t); window.scrollTo({ top: 0 }); };
+  const goTab = (t: Tab) => withTransition(() => { pushedGame.current = false; setGameId(null); goSection(t); window.scrollTo({ top: 0 }); });
   const boardBook = useBoardBook();
   const [filters, setFilters] = useState<Filters>(() => filtersFromUrl(boardBook));
   // the account's sportsbook can arrive after the page opens (signing in on a new device): follow it, unless the board's book

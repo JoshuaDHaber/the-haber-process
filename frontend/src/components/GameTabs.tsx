@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import type { Game } from "../api";
 import { kickoff } from "../format";
 import { useOverflowFade } from "../useOverflowFade";
 import BookSelect from "./BookSelect";
+import { gameTransitionName, withTransition } from "../viewTransition";
 
 // A game page is split into tabs (Overview, Props, Parlays, ...) under a header that sticks below the top bar, so the page
 // is a few screens per tab instead of one long scroll. The tab lives in the hash next to #game (#game=<id>&view=props), so
@@ -36,7 +37,7 @@ export function useGameView(views: readonly GameView[]): [GameView, (v: GameView
   }, [views]);
   const go = (v: GameView) => {
     window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search + hashWithView(v));
-    setView(v);
+    withTransition(() => setView(v));
   };
   return [view, go];
 }
@@ -86,7 +87,7 @@ export function GameHeader({ game, books, book, onBook, onBack, views, view, onV
   }, [view, ref]);
   return (
     <div className="go-bar">
-      <div className="go-head">
+      <div className="go-head" style={{ viewTransitionName: gameTransitionName(game.game_id) } as CSSProperties}>
         <button className="link go-back" onClick={onBack}>← All games</button>
         <h2 className="go-title"><b>{game.label}</b> <span className="mut">{kickoff(game.gameday, game.gametime)}</span></h2>
         <BookSelect books={books} book={book} onChange={onBook} allLabel="All books (best price)" ariaLabel="Sportsbook for this page" />
