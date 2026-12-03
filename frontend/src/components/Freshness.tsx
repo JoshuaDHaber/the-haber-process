@@ -1,4 +1,5 @@
 import { timeAgo } from "../format";
+import { localWhen } from "../sync";
 
 const HOUR = 3600_000;
 export type OddsLevel = "fresh" | "aging" | "stale";
@@ -24,12 +25,14 @@ export default function Freshness({ at, label = "odds" }: { at: string; label?: 
   );
 }
 
-/** Full width over a page of prices once they're over six hours old: the EVs and stakes below were right then, not now. */
-export function StaleBanner({ at }: { at: string }) {
+/** Full width over a page of prices once they're over six hours old: the EVs and stakes below were right then, not now. It says
+ *  why (prices refresh on a schedule that fits the odds API's quota) and when the next refresh is, so old prices read as the
+ *  schedule working rather than the site being broken. */
+export function StaleBanner({ at, nextAt }: { at: string; nextAt?: string | null }) {
   return (
     <div className="banner stale-banner" role="status">
-      <b>Prices are {timeAgo(at).replace(" ago", "")} old.</b> Lines have probably moved since, so the EVs and stakes below are greyed out.
-      Check each price at the book before betting.
+      <b>Prices are from {timeAgo(at)}.</b> Lines refresh on a schedule{nextAt ? <> (next: {localWhen(nextAt)})</> : null}, so
+      the EVs and stakes below are greyed out until then. Check each price at the book before betting.
     </div>
   );
 }

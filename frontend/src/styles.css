@@ -614,6 +614,9 @@ select, input[type="search"] { height: 32px; border-radius: 999px; padding: 0 14
 select { padding-right: 30px; }
 input[type="search"] { font-weight: 400; }
 
+/* laptops: tighter sections, so a long More label ("Model check", "About") doesn't push Projections out of view at 1280px */
+@media (max-width: 1360px) { .topnav-item { padding: 0 9px; } }
+
 /* phones: brand and menus on the first line, sections on a second line that scrolls sideways */
 @media (max-width: 900px) {
   .topbar { flex-wrap: wrap; height: auto; row-gap: 0; padding-top: 10px; }
@@ -749,8 +752,9 @@ table, .tile-value, .parlay-odds, .parlay-stats dd, .leg-odds, .pill-count, .cou
 .fresh.aging i { background: #d97706; } .fresh.stale i { background: var(--bad); }
 
 /* odds over six hours old: a banner over the page, and every EV and stake greyed and marked as an old price */
-.stale-banner { background: color-mix(in srgb, var(--bad) 12%, var(--card)); color: var(--ink); border: 1px solid color-mix(in srgb, var(--bad) 35%, transparent); }
-.stale-banner b { color: var(--bad); }
+/* amber, not red: old prices are the sync schedule working, not an outage */
+.stale-banner { background: var(--warn-bg); color: var(--ink); border: 1px solid color-mix(in srgb, var(--warn) 30%, transparent); }
+.stale-banner b { color: var(--warn); }
 .odds-stale .ev-pill, .odds-stale .ev-text, .odds-stale .tile-value em, .odds-stale .c-kelly, .odds-stale .parlay-stats dd.pos { filter: grayscale(1); opacity: .55; }
 .odds-stale .c-ev::after { content: "old price"; display: block; margin-top: 3px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--bad); }
 .odds-stale .c-ev.no-price::after { content: none; }   /* nothing priced, so nothing old */
@@ -1271,3 +1275,22 @@ button.primary:focus-visible, a.primary:focus-visible { outline: 2px solid var(-
 .why-read { margin: 10px 0 6px; font-size: 13px; line-height: 1.5; }
 .ctx-rundown { padding: 12px 14px; border-radius: 16px; } .ctx-rundown h3, .ctx-rundown-h { margin: 0 0 6px; font-size: 14px; } .ctx-rundown p { margin: 0; font-size: 13px; line-height: 1.55; }
 .base-note { margin: 6px 2px 0; font-size: 12px; }
+
+/* the front page's intro card (LiveIntro) and the About page */
+.live-intro { position: relative; padding: 16px 52px 16px 18px; margin: 14px 0 4px; }
+.live-intro h2 { margin: 0 0 6px; font-size: 17px; letter-spacing: -.01em; }
+.live-intro > p { margin: 0 0 8px; max-width: 70ch; }
+.live-intro-x { position: absolute; top: 10px; right: 10px; color: var(--mut); }
+.live-intro-links, .about-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.live-intro-links .chip-btn, .about-links .chip-btn { min-height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; text-decoration: none; font-weight: 600; }
+.live-status { margin: 0; font-size: 12px; color: var(--mut); font-variant-numeric: tabular-nums; }
+.live-status b { color: var(--ink); }
+.live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--mut); margin-right: 6px; vertical-align: 1px; }
+.live-dot.on { background: var(--good); box-shadow: 0 0 0 0 color-mix(in srgb, var(--good) 55%, transparent); animation: live-pulse 2s ease-out infinite; }
+@keyframes live-pulse { to { box-shadow: 0 0 0 7px transparent; } }
+@media (prefers-reduced-motion: reduce) { .live-dot.on { animation: none; } }
+.about-lead p { margin-top: 0; }
+.about-kicker { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--acc2); margin-bottom: 6px; }
+.about ul { padding-left: 18px; } .about li + li { margin-top: 6px; }
+.about h3 { margin-top: 0; }
+.about li a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
