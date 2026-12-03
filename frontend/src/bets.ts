@@ -91,6 +91,28 @@ export async function trackBets(book: string, legs: Leg[], asParlay: boolean, st
 export const editBet = (id: number, patch: { stake?: number; odds?: number; notes?: string; status?: BetStatus; tags?: string[];
   /** with status "won": what the book actually paid back */ payout?: number } & Partial<PromoBody>) =>
   call<TrackedBet>(`bets/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
+export type BetPatch = Parameters<typeof editBet>[1];
+/** The bet as an edit leaves it, worked out here so the card shows the change at once (the server's answer replaces it a
+ *  moment later): the fields set, the payout if it wins, and a settled result's return. */
+export function patchBet(b: TrackedBet, patch: BetPatch): TrackedBet {
+  const n = (v: number | undefined, was: number | null) => (v === undefined ? was : v || null);
+  const next: TrackedBet = { ...b, ...(patch.stake != null && { stake: patch.stake }), ...(patch.odds != null && { odds: patch.odds }),
+    ...(patch.tags && { tags: patch.tags }), ...(patch.notes !== undefined && { notes: patch.notes || null }),
+    ...(patch.bonus !== undefined && { bonus: patch.bonus }),
+    boost: n(patch.boost, b.boost), boost_cap: n(patch.boost_cap, b.boost_cap), no_sweat: n(patch.no_sweat, b.no_sweat),
+    early_win: n(patch.early_win, b.early_win) };
+  // only a changed price, stake or promo moves the payout: otherwise the server's own figure stays
+  if (["stake", "odds", "bonus", "boost", "boost_cap"].some((k) => k in patch)) {
+    const winnings = next.stake * (next.odds > 0 ? next.odds / 100 : 100 / -next.odds);
+    next.to_pay = Math.round(promoReturn(next.stake, winnings, promoOf(next)) * 100) / 100;
+  }
+  if (patch.status) {
+    const cost = costOf(next), back = patch.status === "won" ? patch.payout ?? next.to_pay : patch.status === "lost" ? 0 : cost;
+    Object.assign(next, patch.status === "open" ? { status: "open", settled_by: null, payout: null, profit: null, needs_payout: false }
+      : { status: patch.status, settled_by: "user", payout: back, profit: Math.round((back - cost) * 100) / 100, needs_payout: false });
+  }
+  return next;
+}
 /** Mark a parlay leg voided by the book though the player played (injury protection), or hand it back to grading. */
 export const markLeg = (betId: number, legId: number, bookVoid: boolean) =>
   call<TrackedBet>(`bets/${betId}/legs/${legId}`, { method: "PATCH", body: JSON.stringify({ book_void: bookVoid }) });

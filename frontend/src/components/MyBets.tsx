@@ -1,9 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { IconCheck, IconDots, IconDownload, IconMinus, IconPlus, IconX } from "@tabler/icons-react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
-import { costOf, csvUrl, deleteBet, editBet, markLeg, voidableLegs, money, myBets, parseOdds, promoBody, promoOf, promoReady, signedMoney, takeSharedSlip, type BetFilters, type BetStatus, type BetSummary, type TrackedBet, type TrackedLeg } from "../bets";
+import { costOf, csvUrl, deleteBet, editBet, markLeg, patchBet, voidableLegs, money, myBets, parseOdds, promoBody, promoOf, promoReady, signedMoney, takeSharedSlip, type BetFilters, type BetPatch, type BetStatus, type BetSummary, type TrackedBet, type TrackedLeg } from "../bets";
 import { namesItself, KIND_SHORT, americanOdds, pct, signedPct } from "../format";
 import { useLeague } from "../LeagueContext";
 import { leaguePath, goToPath } from "../route";
@@ -66,14 +66,31 @@ function LegRow({ leg, bet, onUndo, busy }: { leg: TrackedLeg; bet: TrackedBet; 
   );
 }
 
-function BetCard({ bet, knownTags, onTag }: { bet: TrackedBet; knownTags: string[]; onTag: (t: string) => void }) {
+/** Every list of bets on hand (each filter's): a change shows in all of them at once, and goes back if the server says no. */
+type BetLists = { bets: TrackedBet[] };
+type Snapshot = [QueryKey, BetLists | undefined][];
+async function changeBets(qc: QueryClient, change: (bets: TrackedBet[]) => TrackedBet[]): Promise<Snapshot> {
+  await qc.cancelQueries({ queryKey: ["my-bets"] });
+  const before = qc.getQueriesData<BetLists>({ queryKey: ["my-bets"] });
+  qc.setQueriesData<BetLists>({ queryKey: ["my-bets"] }, (d) => d && { ...d, bets: change(d.bets) });
+  return before;
+}
+const restore = (qc: QueryClient, before?: Snapshot) => before?.forEach(([k, d]) => qc.setQueryData(k, d));
+/** Settling a bet (or the server undoing it) moves its card between Open and Settled, a new card: focus follows it there
+ *  rather than dropping to the page. */
+let follow: number | null = null;
+const refocus = (id: number) => { follow = id; setTimeout(() => { if (follow === id) follow = null; }, 1000); };
+
+function BetCard({ bet, knownTags, onTag, problem, setProblem }: { bet: TrackedBet; knownTags: string[]; onTag: (t: string) => void;
+  /** Kept by the list, not the card: a change that moves the bet (settling it) or takes it away (deleting) remounts or drops
+   *  the card, and a failure still has to show on it when it comes back. */
+  problem: string; setProblem: (m: string) => void }) {
   const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [stake, setStake] = useState(String(bet.stake));
   const [odds, setOdds] = useState(americanOdds(bet.odds));
   const [tags, setTags] = useState(bet.tags);
   const [promo, setPromo] = useState(promoOf(bet));
-  const [problem, setProblem] = useState("");
   const [confirming, setConfirming] = useState(false);
   // picking the parlay leg the book voided though he played (injury protection)
   const [voiding, setVoiding] = useState(false);
@@ -86,12 +103,40 @@ function BetCard({ bet, knownTags, onTag }: { bet: TrackedBet; knownTags: string
   // closing the edit form or the delete question hands focus back to the card's ⋯ button, rather than to the page
   const backToMenu = () => requestAnimationFrame(() => card.current?.querySelector<HTMLElement>(".bet-head .icon-btn")?.focus());
   const done = () => qc.invalidateQueries({ queryKey: ["my-bets"] });
-  const save = useMutation({ mutationFn: (p: Parameters<typeof editBet>[1]) => editBet(bet.id, p), onSuccess: () => { setEditing(false); setProblem(""); done(); },
-    onError: (e: Error) => setProblem(e.message) });
+  useEffect(() => {
+    if (follow !== bet.id) return;
+    follow = null;
+    if (!document.activeElement || document.activeElement === document.body) card.current?.querySelector<HTMLElement>(".bet-head .icon-btn")?.focus();
+  }, [bet.id]);
+  // saving and deleting show at once: the card changes (or goes) before the server answers, and comes back as it was,
+  // with the reason, if the server says no
+  const save = useMutation({ mutationKey: ["bet"], mutationFn: (p: BetPatch) => editBet(bet.id, p),
+    onMutate: async (p) => {
+      if (editing) { setEditing(false); backToMenu(); }
+      setProblem("");
+      const before = await changeBets(qc, (bs) => bs.map((b) => (b.id === bet.id ? patchBet(b, p) : b)));
+      refocus(bet.id);
+      return { editing, before };
+    },
+    onSuccess: (fresh) => { if (fresh?.id === bet.id) qc.setQueriesData<BetLists>({ queryKey: ["my-bets"] }, (d) => d && { ...d, bets: d.bets.map((b) => (b.id === fresh.id ? fresh : b)) }); },
+    // the form comes back with what was typed, so nothing has to be entered again
+    onError: (e: Error, _p, ctx) => { restore(qc, ctx?.before); if (ctx?.editing) setEditing(true); setProblem(e.message); refocus(bet.id); },
+    onSettled: done });
   const leg = useMutation({ mutationFn: ({ id, on }: { id: number; on: boolean }) => markLeg(bet.id, id, on),
     onSuccess: () => { setVoiding(false); setProblem(""); backToMenu(); done(); }, onError: (e: Error) => setProblem(e.message) });
   const voidable = voidableLegs(bet);
-  const remove = useMutation({ mutationFn: () => deleteBet(bet.id), onSuccess: done, onError: (e: Error) => { setConfirming(false); setProblem(e.message); } });
+  const remove = useMutation({ mutationKey: ["bet"], mutationFn: () => deleteBet(bet.id),
+    onMutate: async () => {
+      // the card goes, so focus moves to the next card's ⋯ button (or the one before, or Add a bet)
+      const cards = [...document.querySelectorAll<HTMLElement>(".bet-card")], i = cards.indexOf(card.current!);
+      const to = (cards[i + 1] ?? cards[i - 1])?.querySelector<HTMLElement>(".bet-head .icon-btn") ?? document.querySelector<HTMLElement>(".bets-add");
+      setProblem("");
+      const before = await changeBets(qc, (bs) => bs.filter((b) => b.id !== bet.id));
+      requestAnimationFrame(() => to?.focus());
+      return { before };
+    },
+    onError: (e: Error, _v, ctx) => { restore(qc, ctx?.before); setProblem(e.message); },
+    onSettled: done });
   const oddsN = parseOdds(odds), stakeN = Number(stake.replace(/[$,\s]/g, ""));
   const title = bet.kind === "parlay" ? `${bet.legs.length}-leg parlay` : bet.kind === "custom" ? "Other bet" : "Single";
   const startEdit = () => { setConfirming(false); setVoiding(false); setStake(String(bet.stake)); setOdds(americanOdds(bet.odds)); setTags(bet.tags); setPromo(promoOf(bet)); setEditing(true); };
@@ -113,7 +158,7 @@ function BetCard({ bet, knownTags, onTag }: { bet: TrackedBet; knownTags: string
   const bonusBack = bet.bonus && (bet.status === "push" || bet.status === "void");
 
   return (
-    <article className="card bet-card" ref={card}>
+    <article className="card bet-card" ref={card} data-bet={bet.id}>
       <header className="bet-head">
         <span className="bet-book"><BookBadge book={bet.book} size={22} /><span className="bet-book-text"><b>{bet.book}</b><span className="mut">{title} · {bet.league === "oth" ? "Other" : bet.league.toUpperCase()}</span></span></span>
         <span className="bet-head-aside">
@@ -169,7 +214,7 @@ function BetCard({ bet, knownTags, onTag }: { bet: TrackedBet; knownTags: string
         <div className="bet-confirm" role="group" aria-label="Delete this bet?">
           <p>Delete this {title.toLowerCase()} at {bet.book}? It comes off your record, and can't be undone.</p>
           <div className="bet-edit-row">
-            <button type="button" className="danger-btn" disabled={remove.isPending} onClick={() => remove.mutate()}>{remove.isPending ? "Deleting…" : "Delete bet"}</button>
+            <button type="button" className="danger-btn" onClick={() => { setConfirming(false); remove.mutate(); }}>Delete bet</button>
             <button type="button" className="link" autoFocus onClick={() => { setConfirming(false); backToMenu(); }}>Keep it</button>
           </div>
         </div>
@@ -194,7 +239,7 @@ function BetCard({ bet, knownTags, onTag }: { bet: TrackedBet; knownTags: string
           <div className="bet-edit-row">
             <label className="auth-label">Paid back<input className="auth-input" inputMode="decimal" autoComplete="off" value={paid} placeholder="$0.00"
               aria-invalid={paid.trim() !== "" && !paidOk} onChange={(e) => setPaid(e.target.value)} /></label>
-            <button className="primary" disabled={!paidOk || save.isPending}>{save.isPending ? "Saving…" : "Settle as won"}</button>
+            <button className="primary" disabled={!paidOk || save.isPending}>Settle as won</button>
           </div>
         </form>
       )}
@@ -267,6 +312,9 @@ export default function MyBets() {
   const [adding, setAdding] = useState(false);
   const [shared, setShared] = useState<File | string>();
   const [sharedWaiting, setSharedWaiting] = useState(false);
+  const [problems, setProblems] = useState<Record<number, string>>({});
+  // a bet change shows on its card at once; the record, profit and counts above wait for the server to work them out
+  const saving = useIsMutating({ mutationKey: ["bet"] }) > 0;
   const setFilters = (f: BetFilters) => {
     const clean = Object.fromEntries(Object.entries(f).filter(([, v]) => v != null)) as BetFilters;
     setFiltersState(clean);
@@ -312,6 +360,9 @@ export default function MyBets() {
     for (const b of bets) for (const k of key(b)) m.set(k, [...(m.get(k) ?? []), b]);
     return [...m.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
   };
+  const cardProps = (b: TrackedBet) => ({ knownTags: allTags, onTag: (tag: string) => setFilters({ ...filters, tag }), problem: problems[b.id] ?? "",
+    setProblem: (m: string) => setProblems((p) => (p[b.id] ?? "") === m ? p : { ...p, [b.id]: m }) });
+  const summing = saving || (q.isFetching && !q.isLoading);
   const leagueWord = filters.league ? `${filters.league.toUpperCase()} ` : "";
   const periodWord = PERIODS.find(([m]) => m === filters.months)?.[1].toLowerCase();
 
@@ -353,7 +404,7 @@ export default function MyBets() {
         </p>
       )}
 
-      <div className="admin-cards">
+      <div className={`admin-cards${summing ? " refreshing" : ""}`} aria-busy={summing}>
         <div className="card admin-card"><span className="mut">Record</span><div className="big">{s.wins}-{s.losses}{s.pushes ? `-${s.pushes}` : ""}</div>
           <span className="mut">won-lost{s.pushes ? "-push" : ""}</span></div>
         <div className="card admin-card"><span className="mut">Profit</span><div className={`big${s.profit < 0 ? " under" : s.profit > 0 ? " over" : ""}`}>{signedMoney(s.profit)}</div>
@@ -392,9 +443,9 @@ export default function MyBets() {
         </div>
       ) : <>
         {open.length > 0 && <><h3 className="sub-h bets-h">Open <small className="mut">{open.length}</small></h3>
-          {open.map((b) => <BetCard key={b.id} bet={b} knownTags={allTags} onTag={(tag) => setFilters({ ...filters, tag })} />)}</>}
+          {open.map((b) => <BetCard key={b.id} bet={b} {...cardProps(b)} />)}</>}
         {settled.length > 0 && <><h3 className="sub-h bets-h">Settled <small className="mut">{settled.length}</small></h3>
-          {settled.map((b) => <BetCard key={b.id} bet={b} knownTags={allTags} onTag={(tag) => setFilters({ ...filters, tag })} />)}</>}
+          {settled.map((b) => <BetCard key={b.id} bet={b} {...cardProps(b)} />)}</>}
       </>}
       {adding && <AddBetSheet defaultLeague={siteLeague} sharedSlip={shared} onClose={() => { setAdding(false); setShared(undefined); }} />}
       <p className="mut bets-note">NFL bets settle when the week's official stats come out, usually the Tuesday after the games; NBA bets the next
