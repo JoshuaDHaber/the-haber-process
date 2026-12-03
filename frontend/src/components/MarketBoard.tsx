@@ -2,12 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { IconChartLine } from "@tabler/icons-react";
 import { useState } from "react";
 import { api, type Game, type Kind, type MarketMove } from "../api";
-import { KIND_SHORT, americanOdds, isYesNo, pct, signedPct, signedPts, timeAgo } from "../format";
+import { KIND_SHORT, isYesNo, pct, signedPts, timeAgo } from "../format";
 import type { League } from "../league";
 import EmptyState, { LoadError } from "./EmptyState";
 import GamePills from "./GamePills";
 import Info from "./Info";
 import Skeleton from "./Skeleton";
+import Tick from "./Tick";
 
 type View = "movers" | "steam" | "flat";
 /** Rows of each table before "Show all". */
@@ -123,8 +124,8 @@ export default function MarketBoard({ league, onSelect, games }: { league: Leagu
                   <tr key={`${o.game_id}-${o.player_id}-${o.kind}-${o.book}`}>
                     <td><button type="button" className="link strong" onClick={() => onSelect(o.player_id, o.kind)}>{o.name}</button>
                       <small className="mut mkt-meta">{o.team} · {KIND_SHORT[o.kind]} · {o.book}</small></td>
-                    <td>{o.side} {o.line} <small className="mut mkt-meta">{americanOdds(o.odds)} · consensus {o.consensus}</small></td>
-                    <td><b className={o.ev > 0 ? "pos" : "neg"}>{signedPct(o.ev)}</b><small className="mut mkt-meta">fair {pct(o.fair, 0)}, {o.books} books</small></td>
+                    <td>{o.side} {o.line} <small className="mut mkt-meta"><Tick id={`${o.player_id}|${o.kind}|${o.side}|${o.line}|${o.book}`} what="odds" v={o.odds} /> · consensus {o.consensus}</small></td>
+                    <td><b className={o.ev > 0 ? "pos" : "neg"}><Tick id={`${o.player_id}|${o.kind}|${o.side}|${o.line}|${o.book}`} what="ev" v={o.ev} /></b><small className="mut mkt-meta">fair {pct(o.fair, 0)}, {o.books} books</small></td>
                   </tr>
                 ))}
               </tbody>

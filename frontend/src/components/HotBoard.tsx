@@ -3,7 +3,7 @@ import EmptyState, { focusEmpty, LoadError } from "./EmptyState";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type Filters, type GameWeather, type HotPick, type HotTeam } from "../api";
-import { flagChip, isYesNo, KIND_LABEL, americanOdds, fmtProj, kickoff, matchup, pct, playLabel, signedPct } from "../format";
+import { flagChip, isYesNo, KIND_LABEL, fmtProj, kickoff, matchup, pct, playLabel, signedPct } from "../format";
 import { getLeague } from "../league";
 import { sidePick } from "../moneyline";
 import { useSort } from "../useSort";
@@ -20,6 +20,8 @@ import SortBar, { SortTh } from "./SortBar";
 import Spark from "./Spark";
 import type { Tile } from "./TopTiles";
 import WeatherNote from "./WeatherNote";
+import Tick from "./Tick";
+import { playKey } from "../priceMemory";
 
 /** Wins in a row that make a team "on a streak" (backend engine/moneyline.MIN_STREAK). */
 const MIN_TEAM_STREAK = 3;
@@ -78,12 +80,12 @@ function HotTeams({ teams, weather, busy }: { teams: HotTeam[]; weather: Record<
                     </div>
                   </td>
                   <td className="c-market">Moneyline</td>
-                  <td>{t.odds == null ? <span className="mut">no line</span> : <><b>{americanOdds(t.odds)}</b><br /><span className="mut"><BookName book={t.book!} size={14} /></span></>}</td>
+                  <td>{t.odds == null ? <span className="mut">no line</span> : <><b><Tick id={`ml|${t.game_id}|${t.team}|${t.book}`} what="odds" v={t.odds} /></b><br /><span className="mut"><BookName book={t.book!} size={14} /></span></>}</td>
                   <td data-label={`Last ${t.window}`} className="c-run"><Results t={t} /><br /><b className={t.streak >= t.window ? "run-full" : undefined}>{teamRunText(t)}</b></td>
                   <td data-label="Margin"><b>{t.avg_margin > 0 ? "+" : ""}{t.avg_margin.toFixed(1)}</b><br /><span className="mut">a game</span></td>
                   <td data-label="Win prob"><b>{pct(t.prob)}</b><span className="meter" aria-hidden><i style={{ width: `${Math.min(100, t.prob * 100)}%` }} /></span>
                     <span className="mut">model {pct(t.p_model, 0)}</span></td>
-                  <td className="c-ev">{t.ev == null ? <span className="mut">–</span> : <span className={`ev-pill${t.ev < 0 ? " neg" : ""}`}>{signedPct(t.ev)}</span>}
+                  <td className="c-ev">{t.ev == null ? <span className="mut">–</span> : <span className={`ev-pill${t.ev < 0 ? " neg" : ""}`}><Tick id={`ml|${t.game_id}|${t.team}|${t.book}`} what="ev" v={t.ev} /></span>}
                     <MoneylineAdd pick={sidePick(g, t)} /></td>
                 </tr>
               );
@@ -166,7 +168,7 @@ export default function HotBoard({ board, onSelect, weather = {} }: { board: Ret
                     </div>
                   </td>
                   <td className="c-market">{KIND_LABEL[r.kind]}</td>
-                  <td><SideLabel kind={r.kind} side={r.side} line={r.line} /><br /><span className="mut">{americanOdds(r.odds)} · <BookName book={r.book} size={14} /></span></td>
+                  <td><SideLabel kind={r.kind} side={r.side} line={r.line} /><br /><span className="mut"><Tick id={playKey(r)} what="odds" v={r.odds} /> · <BookName book={r.book} size={14} /></span></td>
                   <td data-label={`Last ${games}`} className="c-run">
                     <Spark values={r.recent} line={isYesNo(r.kind) ? undefined : r.line} side={r.side} />
                     <br /><b className={r.streak === r.window ? "run-full" : undefined}>{runText(r)}</b>
@@ -177,7 +179,7 @@ export default function HotBoard({ board, onSelect, weather = {} }: { board: Ret
                   </>}</td>
                   <td data-label="Win prob"><b>{pct(r.prob)}</b><span className="meter" aria-hidden><i style={{ width: `${Math.min(100, r.prob * 100)}%` }} /></span>
                     <span className="mut">proj {fmtProj(r.kind, r.mu)}</span></td>
-                  <td className="c-ev"><span className={`ev-pill${r.ev < 0 ? " neg" : ""}`}>{signedPct(r.ev)}</span></td>
+                  <td className="c-ev"><span className={`ev-pill${r.ev < 0 ? " neg" : ""}`}><Tick id={playKey(r)} what="ev" v={r.ev} /></span></td>
                 </tr>
               ))}
             </tbody>

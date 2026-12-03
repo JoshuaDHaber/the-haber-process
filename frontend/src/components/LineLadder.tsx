@@ -8,6 +8,7 @@ import { legId, type Leg } from "../slip";
 import { BookName } from "./BookBadge";
 import Info from "./Info";
 import Skeleton from "./Skeleton";
+import Tick from "./Tick";
 
 export interface PlayerCtx { playerId: string; name: string; team: string; opp: string; home: boolean; gameId: string }
 
@@ -92,8 +93,8 @@ export default function LineLadder({ ctx, kind, mu, book, onBookChange, marketWe
       <td className={`lcell ${isEdge(c.q) ? "plus" : ""}`}>
         <button className={`add ${inSlip ? "on" : ""}${clash ? " clash" : ""}`} type="button" onClick={() => slip.toggle(toLeg(c))} title={clash ? `Another ${KIND_LABEL[kind]} line is ${clashNote}` : undefined}
           aria-label={`${inSlip ? "Remove" : "Add"} ${playLabel(kind, c.side, c.row.line)} at ${c.row.book}${clash ? `. Another line of this prop is ${clashNote}` : ""}`}>{inSlip ? "✓" : "+"}</button>
-        <span className="lc-main"><span className="odds">{americanOdds(c.q.odds)}</span>
-          <span className={isEdge(c.q) ? "pos" : "mut"}> {signedPct(c.q.ev)}</span>
+        <span className="lc-main"><span className="odds"><Tick id={`${ctx.playerId}|${kind}|${c.side}|${c.row.line}|${c.row.book}`} what="odds" v={c.q.odds} /></span>
+          <span className={isEdge(c.q) ? "pos" : "mut"}> <Tick id={`${ctx.playerId}|${kind}|${c.side}|${c.row.line}|${c.row.book}`} what="ev" v={c.q.ev} /></span>
           {c.q.flag && <span className="badge warn flag" title={LONG_SHOT_TITLE}>{c.q.flag}</span>}
           {!c.q.flag && (c.q.off_curve ?? 0) >= BEATS_LADDER && <span className="beats" title={`The books' own ladder puts this at ${pct(c.q.p_curve ?? 0)}; at ${americanOdds(c.q.odds)} that's ${signedPct(c.q.off_curve!)} EV before the model has a say.`}>beats ladder</span>}<br />
           <span className="mut"><BookName book={c.row.book} size={14} /></span></span>

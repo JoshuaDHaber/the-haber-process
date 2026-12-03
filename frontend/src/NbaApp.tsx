@@ -27,7 +27,7 @@ import PicksTable from "./components/PicksTable";
 import ProjectionsTable from "./components/ProjectionsTable";
 import EmptyState, { LoadError } from "./components/EmptyState";
 import TopTiles, { type Tile } from "./components/TopTiles";
-import { KIND_LABEL, NBA_KINDS, easternToday, isYesNo, americanOdds, fmtProj, fmtSd, matchup, playLabel, projCaption, signedPct, timeAgo } from "./format";
+import { KIND_LABEL, NBA_KINDS, easternToday, isYesNo, americanOdds, fmtProj, fmtSd, matchup, playLabel, projCaption, timeAgo } from "./format";
 import { importOrReload } from "./staleChunk";
 import { About, KingBoard, MarketBoard, Methodology, MyBets, PlayerCompare, Preferences, SoftSpots, TokenBoard } from "./lazyPages";
 import { localWhen } from "./sync";
@@ -41,6 +41,8 @@ import { PREFERRED_GAME_BOOK, useBoardBook, usePref } from "./prefs";
 import { groupOf, groupTarget, rememberTab, type NavGroup } from "./nav";
 import SectionTabs from "./components/SectionTabs";
 import { withTransition } from "./viewTransition";
+import Tick from "./components/Tick";
+import { playKey } from "./priceMemory";
 
 const PlayerDrawer = lazy(() => importOrReload(() => import("./components/PlayerDrawer")));
 const AdminPage = lazy(() => importOrReload(() => import("./components/AdminPage")));
@@ -177,7 +179,7 @@ export default function NbaApp() {
     // by Kelly, not EV: EV makes a 1-point edge on a +2500 long shot look like the best play on the board
     ? [...(picks.data ?? [])].sort((a, b) => b.kelly - a.kelly).slice(0, 3).map((p) => ({
       key: `${p.player_id}-${p.kind}-${p.side}`, label: KIND_LABEL[p.kind], name: p.name, meta: `${p.pos} ${p.team} ${matchup(p.opp, p.home)}`,
-      value: <>{playLabel(p.kind, p.side, p.line)} <em>{signedPct(p.ev)} EV</em></>, caption: `${americanOdds(p.odds)} at ${p.book}`,
+      value: <>{playLabel(p.kind, p.side, p.line)} <em><Tick id={playKey(p)} what="ev" v={p.ev} /> EV</em></>, caption: `${americanOdds(p.odds)} at ${p.book}`,
       onClick: () => select(p.player_id, p.kind, { side: p.side, line: p.line, book: p.book }),
     }))
     : tab === "projections"

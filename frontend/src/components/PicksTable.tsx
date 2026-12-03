@@ -15,6 +15,8 @@ import WeatherNote from "./WeatherNote";
 import { BookName } from "./BookBadge";
 import Info, { type Term } from "./Info";
 import SideLabel from "./SideLabel";
+import Tick from "./Tick";
+import { playKey } from "../priceMemory";
 
 
 /** A side the projection seems to argue against (an Under with the average over the line): the model's typical game
@@ -105,7 +107,7 @@ export default function PicksTable({ picks, onSelect, weather = {}, empty, limit
               </td>
               <td className="c-market">{KIND_LABEL[p.kind]}</td>
               <td>
-                <SideLabel kind={p.kind} side={p.side} line={p.line} /><br /><span className="mut">{americanOdds(p.odds)} · <BookName book={p.book} size={14} /></span>
+                <SideLabel kind={p.kind} side={p.side} line={p.line} /><br /><span className="mut"><Tick id={playKey(p)} what="odds" v={p.odds} /> · <BookName book={p.book} size={14} /></span>
                 {why && <span className="pick-why">{why}</span>}
               </td>
               <td data-label="Proj">{fmtProj(p.kind, p.mu)}{!isYesNo(p.kind) && <><br /><span className="mut">{fmtSd(p.kind, p.sd)}</span></>}
@@ -115,7 +117,7 @@ export default function PicksTable({ picks, onSelect, weather = {}, empty, limit
                 {p.prob < 0.5 && p.ev > 0 && <span className="wp-note">Loses more often than not, but {americanOdds(p.odds)} pays enough to be worth it</span>}
                 <span className="mut wp-blend">model {pct(p.p_model, 0)} · market {pct(p.p_mkt, 0)}<br />{p.w != null && <>{Math.round((1 - p.w) * 100)}/{Math.round(p.w * 100)} blend</>} <Info term="blend" /></span>
                 {p.move != null && Math.abs(p.move) >= 0.02 && <span className={`move ${p.move > 0 ? "with" : "against"}`} title={`The books' fair chance of this side at ${p.line} has moved ${signedPts(p.move)} since the week's first odds fetch${p.open_line != null && p.open_line !== p.line ? ` (the line opened at ${p.open_line})` : ""}.`}>mkt {signedPts(p.move)} since open</span>}</td>
-              <td className="c-ev"><span className="ev-pill">{signedPct(p.ev)}</span></td>
+              <td className="c-ev"><span className="ev-pill"><Tick id={playKey(p)} what="ev" v={p.ev} /></span></td>
               <td data-label="¼ Kelly" className="c-kelly">{pct(p.kelly)}</td>
               <td data-label="Last 5"><Spark values={p.last5} line={isYesNo(p.kind) ? undefined : p.line} /></td>
             </tr>

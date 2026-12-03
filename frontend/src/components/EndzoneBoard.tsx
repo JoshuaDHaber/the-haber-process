@@ -2,7 +2,7 @@ import { IconCalendarOff, IconClock } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { api, type EndzoneRow, type Game, type Pick } from "../api";
-import { americanOdds, kickoff, pct, signedPct } from "../format";
+import { kickoff, pct } from "../format";
 import { chance, fair, meterWidth } from "../promo";
 import { useSort } from "../useSort";
 import { BookName } from "./BookBadge";
@@ -14,6 +14,7 @@ import EmptyState, { LoadError } from "./EmptyState";
 import Skeleton from "./Skeleton";
 import SortBar from "./SortBar";
 import { PickAvatar } from "./TeamLogo";
+import Tick from "./Tick";
 
 type Select = (r: EndzoneRow) => void;
 
@@ -37,12 +38,12 @@ function Row({ r, gameId, onSelect, top }: { r: EndzoneRow; gameId: string; onSe
         </div>
       </td>
       <td data-label="Anytime TD"><b>{pct(r.p_td, 0)}</b>
-        {p && <><br /><span className="mut">{americanOdds(p.odds)} · <BookName book={p.book} size={14} /></span></>}</td>
+        {p && <><br /><span className="mut"><Tick id={`td|${gameId}|${r.name}|${p.book}`} what="odds" v={p.odds} /> · <BookName book={p.book} size={14} /></span></>}</td>
       <td data-label="Median TD">{r.median_td == null ? <span className="mut">–</span> : <>{Math.round(r.median_td)} yds</>}</td>
       <td data-label="If he scores">{pct(r.p_long_if_td, 0)}</td>
       <td data-label="Longest TD"><b>{chance(r.p_long)}</b><span className="meter" aria-hidden><i style={{ width: meterWidth(r.p_long, top) }} /></span>
         <span className="mut">fair {fair(r.p_long)}</span></td>
-      <td className={`c-ev${p ? "" : " no-price"}`}>{p ? <span className={`ev-pill${p.ev < 0 ? " neg" : ""}`} title="EV of his anytime TD at this price">{signedPct(p.ev)}</span> : <span className="mut">–</span>}</td>
+      <td className={`c-ev${p ? "" : " no-price"}`}>{p ? <span className={`ev-pill${p.ev < 0 ? " neg" : ""}`} title="EV of his anytime TD at this price"><Tick id={`td|${gameId}|${r.name}|${p.book}`} what="ev" v={p.ev} /></span> : <span className="mut">–</span>}</td>
     </tr>
   );
 }

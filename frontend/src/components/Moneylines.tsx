@@ -1,11 +1,12 @@
 import type { MoneylineGame, MoneylineSide, TeamRecord } from "../api";
 import { useBetSlip } from "../BetSlipContext";
-import { americanOdds, kickoff, pct, signedPct } from "../format";
+import { kickoff, pct } from "../format";
 import { started, sidePick } from "../moneyline";
 import { pickToLeg, type ParlayLeg } from "../parlays";
 import { legLink } from "../slip";
 import { matchupColors, shadeVars } from "../teams";
 import { BookName } from "./BookBadge";
+import Tick from "./Tick";
 
 /** "LV by 3.0" from a home margin; "Pick'em" near zero. */
 export function favored(g: MoneylineGame, m: number, digits = 1) {
@@ -45,10 +46,10 @@ function SideRow({ g, s, rec }: { g: MoneylineGame; s: MoneylineSide; rec?: Team
       <td data-label="Win prob"><b>{pct(s.prob)}</b></td>
       <td data-label="Best price">
         {s.odds == null ? <span className="mut">no line</span> : <>
-          {url ? <a className="link strong" href={url} target="_blank" rel="noopener noreferrer" title={`Open at ${s.book}`}>{americanOdds(s.odds)} ↗</a> : americanOdds(s.odds)}
+          {url ? <a className="link strong" href={url} target="_blank" rel="noopener noreferrer" title={`Open at ${s.book}`}><Tick id={`ml|${g.game_id}|${s.team}|${s.book}`} what="odds" v={s.odds} /> ↗</a> : <Tick id={`ml|${g.game_id}|${s.team}|${s.book}`} what="odds" v={s.odds} />}
           {s.book && <><br /><span className="mut"><BookName book={s.book} size={14} /></span></>}</>}
       </td>
-      <td data-label="EV" className="ml-ev">{s.ev == null ? "–" : <span className={s.ev > 0 ? "ev-pill" : "mut"}>{signedPct(s.ev)}</span>}<MoneylineAdd pick={pick} /></td>
+      <td data-label="EV" className="ml-ev">{s.ev == null ? "–" : <span className={s.ev > 0 ? "ev-pill" : "mut"}><Tick id={`ml|${g.game_id}|${s.team}|${s.book}`} what="ev" v={s.ev} /></span>}<MoneylineAdd pick={pick} /></td>
     </tr>
   );
 }
