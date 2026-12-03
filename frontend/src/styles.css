@@ -3,7 +3,7 @@
   color-scheme: light dark;
   /* slate and green, from the equilibrium H icon; --on-acc is text on an --acc fill, --on-acc2 on an --acc2-fill (the brand green,
      a shade deeper in light mode so white text on it reads at 4.5:1) */
-  --bg: #eef2f7; --card: #fff; --ink: #0f172a; --mut: #5b6b80; --line: #e2e8f0;
+  --bg: #f8fafc; --card: #fff; --ink: #0f172a; --mut: #5b6b80; --line: #e2e8f0;
   --good: #15803d; --bad: #b42318; --acc: #1e293b; --acc2: #16a34a; --acc2-fill: #15803d; --on-acc: #fff; --on-acc2: #fff; --chip: #e8edf3; --warn-bg: #fff4d6; --warn: #6b4e00;
 }
 :root[data-theme="light"] { color-scheme: light; }
