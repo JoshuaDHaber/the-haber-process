@@ -1,5 +1,5 @@
 import { IconBrandGithub, IconBrandLinkedin, IconFileText, IconMail } from "@tabler/icons-react";
-import { CONTACT_EMAIL, LINKEDIN_URL, REPO_URL, RESUME_URL } from "../about";
+import { CONTACT_EMAIL, LINKEDIN_URL, REPO_URL, RESUME_FILENAME, RESUME_URL } from "../about";
 import { LiveStatus, type LiveFacts } from "./LiveIntro";
 import { routeClick } from "./NavLink";
 
@@ -20,7 +20,7 @@ export default function About({ facts, modelHref, onModel }: { facts: LiveFacts;
         <div className="about-links">
           <a className="chip-btn" href={REPO_URL} target="_blank" rel="noreferrer"><IconBrandGithub size={16} aria-hidden /> Source on GitHub</a>
           {LINKEDIN_URL && <a className="chip-btn" href={LINKEDIN_URL} target="_blank" rel="noreferrer"><IconBrandLinkedin size={16} aria-hidden /> LinkedIn</a>}
-          {RESUME_URL && <a className="chip-btn" href={RESUME_URL} target="_blank" rel="noreferrer"><IconFileText size={16} aria-hidden /> Résumé</a>}
+          {RESUME_URL && <a className="chip-btn" href={RESUME_URL} download={RESUME_FILENAME} target="_blank" rel="noreferrer"><IconFileText size={16} aria-hidden /> Résumé</a>}
           <a className="chip-btn" href={`mailto:${CONTACT_EMAIL}`}><IconMail size={16} aria-hidden /> Email me</a>
         </div>
       </section>
