@@ -436,7 +436,7 @@ table.wx-games td.num, table.wx-games th.num { text-align: right; }
 
 /* Game overview page */
 /* game page: a header (back, game, book, tabs) that sticks under the top bar; on phones only the tabs stick */
-.go-bar { position: sticky; top: var(--topbar-h, 60px); z-index: 8; margin: -8px -16px 0; padding: 8px 16px 0;
+.go-bar { position: sticky; top: var(--topbar-h, 60px); z-index: 8; margin: 0 -16px; padding: 8px 16px 0;
   background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
 .go-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
 .go-back { font-size: 14px; font-weight: 600; white-space: nowrap; }
