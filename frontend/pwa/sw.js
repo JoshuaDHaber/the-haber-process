@@ -34,7 +34,8 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET" || url.origin !== self.location.origin || url.pathname.includes("/api/")) return;
   if (req.mode === "navigate") {
     e.respondWith(fetch(req).then((res) => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put("shell", copy)); }
+      // only the app's HTML is the offline shell: opening /resume.pdf directly is a navigation too
+      if (res.ok && (res.headers.get("content-type") ?? "").includes("text/html")) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put("shell", copy)); }
       return res;
     }).catch(() => caches.match("shell").then((r) => r || Response.error())));
   } else if (url.pathname.includes("/assets/")) {
