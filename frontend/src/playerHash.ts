@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Kind } from "./api";
 import { KIND_LABEL } from "./format";
+import { withTransition } from "./viewTransition";
 
 // The open player drawer lives in the hash next to any #game: #game=<id>&player=<id>&kind=rec, plus the play that was clicked
 // (&side=Under&line=4.5&book=FanDuel) so the drawer can lead with it. Opening adds a history entry, so the back button (and a
@@ -49,12 +50,13 @@ export function useSelectedPlayer() {
   const open = (s: Selected) => {
     if (selected) window.history.replaceState(null, "", urlWith(s));
     else { window.history.pushState(null, "", urlWith(s)); pushed.current = true; }
-    setSelected(s);
+    // a new player in an open drawer just swaps its contents; opening one slides the drawer in
+    if (selected) setSelected(s); else withTransition(() => setSelected(s));
   };
   const close = () => {
     if (pushed.current) { pushed.current = false; window.history.back(); return; }   // popstate clears the state
     window.history.replaceState(null, "", urlWith(null));
-    setSelected(null);
+    withTransition(() => setSelected(null));
   };
   /** A market picked inside the drawer: kept in the link, without moving the drawer's own state (or its tab order). */
   const remember = (kind: Kind) => {

@@ -40,6 +40,7 @@ import { BASE } from "./env";
 import { PREFERRED_GAME_BOOK, useBoardBook, usePref } from "./prefs";
 import { groupOf, groupTarget, rememberTab, type NavGroup } from "./nav";
 import SectionTabs from "./components/SectionTabs";
+import { withTransition } from "./viewTransition";
 
 const PlayerDrawer = lazy(() => importOrReload(() => import("./components/PlayerDrawer")));
 const AdminPage = lazy(() => importOrReload(() => import("./components/AdminPage")));
@@ -88,10 +89,9 @@ export default function NbaApp() {
     pushedGame.current = !!id;
     const url = window.location.pathname + window.location.search + (id ? `#game=${encodeURIComponent(id)}` : "");
     if (id) window.history.pushState(null, "", url); else window.history.replaceState(null, "", url);
-    setGameId(id);
-    window.scrollTo({ top: 0 });
+    withTransition(() => { setGameId(id); window.scrollTo({ top: 0 }); });
   };
-  const goTab = (t: Tab) => { pushedGame.current = false; setGameId(null); goSection(t); window.scrollTo({ top: 0 }); };
+  const goTab = (t: Tab) => withTransition(() => { pushedGame.current = false; setGameId(null); goSection(t); window.scrollTo({ top: 0 }); });
   const boardBook = useBoardBook();
   const [filters, setFilters] = useState<Filters>(() => filtersFromUrl(boardBook));
   // the account's sportsbook can arrive after the page opens (signing in on a new device): follow it, unless the board's book

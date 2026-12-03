@@ -1,5 +1,5 @@
 import { IconCalendarOff } from "@tabler/icons-react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { Game, InjuryReport, MoneylineGame, Pick } from "../api";
 import { KIND_LABEL, americanOdds, kickoff, pct, signedPct, weatherShort, weatherText, notableWeather } from "../format";
 import { gameStatusCounts } from "./Injuries";
@@ -15,6 +15,7 @@ import { localWhen } from "../sync";
 import { favoritesFirst, useFavorites } from "../favorites";
 import SideLabel from "./SideLabel";
 import { routeClick } from "./NavLink";
+import { gameTransitionName } from "../viewTransition";
 
 interface Props {
   games: Game[];
@@ -55,7 +56,7 @@ function Tile({ g, picks, ml, injuries, onOpen, favs }: { g: Game; picks: Pick[]
     return r && <span className="gt-rec" title={`${r.overall} this season${r[at] ? ` · ${r[at]} ${at === "home" ? "at home" : "on the road"}` : ""}`}>{r.overall}</span>;
   };
   return (
-    <a className="gt" href={`#game=${encodeURIComponent(g.game_id)}`} onClick={routeClick(() => onOpen(g.game_id))} aria-label={`Open ${g.label}`}>
+    <a className="gt" style={{ viewTransitionName: gameTransitionName(g.game_id) } as CSSProperties} href={`#game=${encodeURIComponent(g.game_id)}`} onClick={routeClick(() => onOpen(g.game_id))} aria-label={`Open ${g.label}`}>
       <span className="gt-top"><span>{kickoff(g.gameday, g.gametime)}</span>{wx && <span>{wx}</span>}</span>
       <span className="gt-match">
         <span className="gt-team"><TeamLogo team={away} /><span><span className="gt-abbr">{fav(away)}<b>{away}</b>{rec(away, "road")}</span>{a && <small>{pct(a.prob, 0)}</small>}</span></span>
