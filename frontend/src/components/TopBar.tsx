@@ -6,6 +6,9 @@ import Menu, { MenuItem } from "./Menu";
 import StateBooks from "./StateBooks";
 import ThemeToggle from "./ThemeToggle";
 import { routeClick } from "./NavLink";
+import { IconSearch } from "@tabler/icons-react";
+import { MOD } from "./CommandSearch";
+import { openSearch } from "../search";
 
 interface Props<T extends string> {
   /** Every section, in order; the ones in `more` sit under the More menu. Omit for a bar with no sections. */
@@ -49,6 +52,8 @@ export default function TopBar<T extends string>({ tabs = [], more = [], tab, on
         </nav>
       )}
       <div className="topbar-actions">
+        {tabs.length > 0 && <button type="button" className="icon-btn search-btn" onClick={openSearch} aria-label="Search players, games and pages" title={`Search (${MOD}K)`}>
+          <IconSearch size={16} aria-hidden /></button>}
         <StateBooks />
         <LeagueSwitch />
         <ThemeToggle />

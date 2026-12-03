@@ -708,6 +708,7 @@ input[type="search"] { font-weight: 400; }
   .topnav, .slip-fab { display: none; }
   .topbar { height: auto; min-height: 56px; padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: 8px; align-items: center; }
   .wrap { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .search-btn { display: none; }   /* phones: search sits in the bottom bar's More menu */
   .bnav { position: fixed; z-index: 15; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, 1fr); padding: 4px 4px env(safe-area-inset-bottom);
     background: color-mix(in srgb, var(--card) 92%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--line); }
   .bnav .menu { display: flex; }
@@ -849,6 +850,28 @@ footer a { color: var(--ink); font-weight: 600; text-decoration: none; } footer 
 }
 @keyframes vt-drawer-in { from { transform: translateX(100%); } }
 @keyframes vt-drawer-out { to { transform: translateX(100%); } }
+/* ---------- ⌘K search (CommandSearch.tsx): a native modal dialog near the top of the screen ---------- */
+.cmdk { padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--ink); width: min(620px, calc(100vw - 24px));
+  max-height: min(560px, 76dvh); margin: 12vh auto auto; box-shadow: 0 24px 60px -12px rgba(15,23,42,.45); overflow: hidden;
+  transition: opacity .15s, transform .15s, overlay .15s allow-discrete, display .15s allow-discrete; }
+.cmdk:not([open]) { opacity: 0; transform: translateY(-6px) scale(.98); }
+@starting-style { .cmdk[open] { opacity: 0; transform: translateY(-6px) scale(.98); } }
+.cmdk::backdrop { background: rgba(15,23,42,.35); backdrop-filter: blur(3px); }
+.cmdk-box { display: flex; flex-direction: column; max-height: inherit; }
+.cmdk-field { display: flex; align-items: center; gap: 10px; flex: none; height: 52px; padding: 0 14px; border-bottom: 1px solid var(--line); color: var(--mut); cursor: text; }
+.cmdk-field input { all: unset; flex: 1; min-width: 0; font-size: 16px; color: var(--ink); }
+.cmdk-field input::placeholder { color: var(--mut); }
+.cmdk-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 4px 6px 6px; }
+.cmdk-group { padding: 10px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--mut); }
+.cmdk-item { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: 10px; color: var(--mut); cursor: pointer; }
+.cmdk-item.on { background: var(--chip); color: var(--ink); }
+.cmdk-label { font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmdk-sub { margin-left: auto; min-width: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmdk-note { margin: 0; padding: 14px 10px; font-size: 13px; color: var(--mut); }
+.cmdk-foot { display: flex; gap: 16px; flex: none; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 11px; }
+.cmdk kbd { font: inherit; font-size: 11px; padding: 0 5px; margin-right: 3px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--bg); color: var(--mut); }
+.cmdk-esc { margin-left: auto; }
+@media (max-width: 700px) { .cmdk { margin-top: 10px; max-height: 70dvh; } .cmdk-foot, .cmdk-esc { display: none; } }
 /* phones: the highlight cards scroll sideways, so the board starts on the first screen */
 @media (max-width: 700px) {
   .tiles { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 10px; margin-right: -16px; padding: 2px 16px 6px 0; scrollbar-width: none; }
