@@ -1018,7 +1018,8 @@ if os.path.isdir(config.FRONTEND_DIST):
         Add a bet can take the upload."""
         return RedirectResponse("bets", status_code=303)
 
-    @app.get("/{path:path}", include_in_schema=False)
+    # HEAD too: link-preview crawlers and uptime checks probe with it, and a 405 reads as a broken page.
+    @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     def spa(path: str):
         f = os.path.join(config.FRONTEND_DIST, path)
         return FileResponse(f if path and os.path.isfile(f) else os.path.join(config.FRONTEND_DIST, "index.html"))
