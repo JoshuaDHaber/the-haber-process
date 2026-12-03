@@ -38,6 +38,8 @@ import NotFound from "./components/NotFound";
 import { useBetSlip } from "./BetSlipContext";
 import { useSelectedPlayer } from "./playerHash";
 import Methodology from "./components/Methodology";
+import About from "./components/About";
+import LiveIntro, { type LiveFacts } from "./components/LiveIntro";
 import { useDebounced } from "./useDebounced";
 import { routeClick } from "./components/NavLink";
 import { useParlayBoard } from "./useParlayBoard";
@@ -49,19 +51,20 @@ import { BASE } from "./env";
 const PlayerDrawer = lazy(() => importOrReload(() => import("./components/PlayerDrawer")));
 const AdminPage = lazy(() => importOrReload(() => import("./components/AdminPage")));
 const NbaApp = lazy(() => importOrReload(() => import("./NbaApp")));
-type Tab = "games" | "picks" | "hot" | "parlays" | "promos" | "injuries" | "spots" | "market" | "projections" | "compare" | "model" | "admin" | "account" | "bets";
+type Tab = "games" | "picks" | "hot" | "parlays" | "promos" | "injuries" | "spots" | "market" | "projections" | "compare" | "model" | "admin" | "about" | "account" | "bets";
 const TABS: [Tab, string][] = [["games", "Games"], ["picks", "Best props"], ["parlays", "Parlays"], ["hot", "Who's Hot"], ["promos", "Promos"], ["injuries", "Injuries"], ["spots", "Soft spots"], ["market", "Market"], ["projections", "Projections"],
-  ["compare", "Compare"], ["model", "Model check"], ["admin", "Admin"]];
+  ["compare", "Compare"], ["model", "Model check"], ["about", "About"], ["admin", "Admin"]];
 /** Sections under the top bar's More menu. */
-const MORE: Tab[] = ["promos", "injuries", "spots", "market", "compare", "model", "admin"];
-/** Sections only the site owner sees (signed in with an ADMIN_EMAILS account): meta.can_write. */
-const OWNER_ONLY: Tab[] = ["model", "admin"];
+const MORE: Tab[] = ["promos", "injuries", "spots", "market", "compare", "model", "about", "admin"];
+/** Sections only the site owner sees (signed in with an ADMIN_EMAILS account): meta.can_write. Model check is public; its
+ *  graded-picks cards stay the owner's (/api/grades answers 403 to everyone else). */
+const OWNER_ONLY: Tab[] = ["admin"];
 /** Each section's page title (Best props and Parlays add their sportsbook picker). */
 const TITLE: Record<Tab, string> = { games: "This week's games", picks: "Best props", hot: "Who's Hot", parlays: "Parlays", promos: "Promos", injuries: "Injury report", spots: "Soft spots", market: "Prop market", projections: "Projections",
-  compare: "Compare players", model: "Model check", admin: "Admin", account: "Preferences", bets: "My bets" };
+  compare: "Compare players", model: "Model check", about: "About this project", admin: "Admin", account: "Preferences", bets: "My bets" };
 /** Each section's path: /props, /parlays, ... (Games is the front page). */
 const SLUGS: Record<Tab, string> = { games: "", picks: "props", hot: "hot", parlays: "parlays", promos: "promos", injuries: "injuries", spots: "soft-spots", market: "market", projections: "projections", compare: "compare",
-  model: "model", admin: "admin", account: "account", bets: "bets" };
+  model: "model", about: "about", admin: "admin", account: "account", bets: "bets" };
 /** The book promotions the Promos page prices, each behind a pill. */
 type Promo = "early-win" | "endzone";
 const PROMOS: [Promo, string][] = [["early-win", "Early win"], ["endzone", "King of the Endzone"]];
@@ -119,12 +122,9 @@ function PublicApp() {
   const slate = slateQueries<Meta>("nfl", book, debounced.marketWeight);
   const meta = useQuery({ ...slate.meta, enabled: settingsReady || tab !== "games" || !!gameId });
   // the slate as this visit fetched it, or still fresh from before (not a copy saved on an earlier visit, which may
-  // lack a game added since): only that sends a game link or the owner's page elsewhere
+  // lack a game added since): only that sends a game link elsewhere
   const metaFresh = meta.isFetchedAfterMount || (!!meta.data && !meta.isStale);
   useDocumentTitle(!knownPath ? "Page not found" : gameId ? meta.data?.games.find((g) => g.game_id === gameId)?.label : TITLE[tab]);
-  // Model check is the owner's: anyone else following a /model link lands on the games (Admin keeps its own sign-in card)
-  const owner = meta.data?.can_write;
-  useEffect(() => { if (tab === "model" && metaFresh && owner === false) goSection("games", { replace: true }); }, [tab, owner, metaFresh]); // eslint-disable-line react-hooks/exhaustive-deps
   // odds over six hours old: the slip asks the bettor to check prices before handing legs to a book
   const { setStaleSince } = useBetSlip();
   const oddsAt = meta.data ? latestFetch(meta.data.odds) : undefined;
@@ -181,7 +181,7 @@ function PublicApp() {
       onClick: () => select({ id: p.player_id, kind: p.kind, pick: { side: p.side, line: p.line, book: p.book } }),
     }))
     : tab === "hot" ? hotTiles(hot.query.data ?? [], (p) => select({ id: p.player_id, kind: p.kind, pick: { side: p.side, line: p.line, book: p.book } }))
-    : tab === "games" || tab === "parlays" || tab === "promos" || tab === "admin" || tab === "account" || tab === "bets" || tab === "injuries" || tab === "spots" || tab === "market" || tab === "compare" ? []
+    : tab === "games" || tab === "parlays" || tab === "promos" || tab === "admin" || tab === "about" || tab === "account" || tab === "bets" || tab === "injuries" || tab === "spots" || tab === "market" || tab === "compare" ? []
     : tab === "projections"
       ? (filters.kind === "all" ? (["pass", "rush", "rec", "recs"] as Kind[]).map((k) => (projections.data ?? []).filter((p) => p.kind === k).sort((a, b) => b.mu - a.mu)[0])
         : [...(projections.data ?? [])].sort((a, b) => b.mu - a.mu).slice(0, 3)).filter(Boolean).map((p) => ({
@@ -210,6 +210,7 @@ function PublicApp() {
   const href = (t: Tab) => leaguePath("nfl", SLUGS[t]);
   // when the next scheduled sync runs, for empty boards to say when to check back
   const nextUpdate = m.auto_sync?.enabled ? m.auto_sync.next_at : null;
+  const facts: LiveFacts = { runAt: m.run?.created_at, odds: m.odds, books: m.books, autoSync: m.auto_sync };
   const promoPills = (
     <div className="seg small" role="group" aria-label="Promotion">
       {PROMOS.map(([k, label]) => <button key={k} className={promo === k ? "on" : ""} aria-pressed={promo === k} onClick={() => setPromo(k)}>{label}</button>)}
@@ -226,11 +227,13 @@ function PublicApp() {
         {m.auto_sync?.enabled && m.auto_sync.next_at && ` · next update ${localWhen(m.auto_sync.next_at)}`}
       </p>
 
+      {tab === "games" && knownPath && !openedGame && <LiveIntro facts={facts} league="nfl" aboutHref={href("about")} onAbout={() => goTab("about")} modelHref={href("model")} onModel={() => goTab("model")} />}
+
       {!m.run && <div className="banner">No projections yet. They appear after the next scheduled sync{m.auto_sync?.next_at ? ` (${localWhen(m.auto_sync.next_at)})` : ""}.</div>}
       {m.run && !hasOdds && (tab === "games" || tab === "picks" || tab === "hot" || tab === "parlays" || tab === "promos") && (
         <div className="banner">No sportsbook lines are loaded yet, so there are no picks. Books post props mid-week; the scheduled syncs fetch them as they appear.</div>
       )}
-      {stale && pricedPage && <StaleBanner at={latestOdds!} />}
+      {stale && pricedPage && <StaleBanner at={latestOdds!} nextAt={nextUpdate} />}
 
       <div className={stale ? "odds-stale" : undefined}>
 
@@ -248,7 +251,7 @@ function PublicApp() {
       <TopTiles tiles={tiles} />
 
       {tab === "games" && <Games games={m.games} nextGames={m.next_games} nextByes={m.next_byes} picks={slatePicks.data ?? []} moneylines={moneylines.data ?? []} injuries={injuries.data} onOpen={openGame} nextUpdate={nextUpdate} />}
-      {tab !== "games" && tab !== "model" && tab !== "parlays" && tab !== "promos" && tab !== "admin" && tab !== "account" && tab !== "bets" && tab !== "injuries" && tab !== "spots" && tab !== "market" && tab !== "compare" && <Controls filters={filters} onChange={setFilters} games={m.games} showPickControls={tab === "picks"} allMarkets={tab === "hot" ? "All markets" : undefined} />}
+      {tab !== "games" && tab !== "model" && tab !== "parlays" && tab !== "promos" && tab !== "admin" && tab !== "about" && tab !== "account" && tab !== "bets" && tab !== "injuries" && tab !== "spots" && tab !== "market" && tab !== "compare" && <Controls filters={filters} onChange={setFilters} games={m.games} showPickControls={tab === "picks"} allMarkets={tab === "hot" ? "All markets" : undefined} />}
       {tab === "picks" && !!picks.data?.length && <HowToRead />}
       {(tab === "picks" || tab === "projections") && selectedGame && <GameWeather game={selectedGame} fit={m.weather} />}
 
@@ -269,8 +272,9 @@ function PublicApp() {
       {tab === "spots" && <SoftSpots league="nfl" onSelect={(id, kind) => select({ id, kind })} />}
       {tab === "market" && <MarketBoard league="nfl" onSelect={(id, kind) => select({ id, kind })} />}
       {tab === "compare" && <PlayerCompare weather={weatherByGame} onSelect={(id, kind) => select({ id, kind })} />}
-      {tab === "model" && <ModelCheck meta={m} />}
+      {tab === "model" && <ModelCheck meta={m} owner={m.can_write} />}
       {tab === "model" && <Methodology />}
+      {tab === "about" && <About facts={facts} modelHref={href("model")} onModel={() => goTab("model")} />}
       {tab === "admin" && <Suspense fallback={<Skeleton kind="cards" />}><AdminPage embedded /></Suspense>}
       {tab === "account" && <Preferences books={m.books} />}
       {tab === "bets" && <MyBets />}
@@ -279,8 +283,8 @@ function PublicApp() {
       </main>
 
       <footer>
-        Projections and win chances, not betting advice.{m.can_write && tab !== "model" && <> <a href={href("model")} onClick={routeClick(() => goTab("model"))}>How the numbers work →</a></>}
-        <span className="signoff">Bread from air, picks from stats. Built by JD Haber. <a className="footer-link" href={`${BASE}privacy`}>Privacy</a></span>
+        Projections and win chances, not betting advice.{tab !== "model" && <> <a href={href("model")} onClick={routeClick(() => goTab("model"))}>How the numbers work →</a></>}
+        <span className="signoff">Bread from air, picks from stats. Built by JD Haber. <a className="footer-link" href={href("about")} onClick={routeClick(() => goTab("about"))}>About</a><a className="footer-link" href={`${BASE}privacy`}>Privacy</a></span>
         <ResponsibleGaming />
       </footer>
 

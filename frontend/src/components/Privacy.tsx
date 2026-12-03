@@ -1,10 +1,11 @@
+import { CONTACT_EMAIL } from "../about";
 import { BASE } from "../env";
 import Logo from "./Logo";
 import ResponsibleGaming from "./ResponsibleGaming";
 import ThemeToggle from "./ThemeToggle";
 
-const UPDATED = "November 2, 2026";
-const CONTACT = "joshd.haber@gmail.com";
+const UPDATED = "December 2, 2026";
+const CONTACT = CONTACT_EMAIL;
 
 /** /privacy: what the site keeps, where it goes and how to delete it. Linked from the footer, the sign-in sheet and Google's
  *  sign-in screen. Keep it true to the code: app/auth.py (accounts), prefs.ts and BetSlipContext (browser storage), geoState.ts. */

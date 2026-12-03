@@ -5,7 +5,7 @@ import react from "@vitejs/plugin-react";
 
 const base = "/";
 
-// Installable app (manifest, service worker, icons) from pwa/: copied to the build root in every build.
+// Installable app (manifest, service worker, icons) and other root files (resume.pdf) from pwa/: copied to the build root in every build.
 // Paths inside the manifest are relative, so it works under any base.
 function pwa(): Plugin {
   const dir = path.resolve(__dirname, "pwa");
@@ -17,7 +17,7 @@ function pwa(): Plugin {
         const name = req.url?.split("?")[0].slice(base.length);
         if (!name || !files.includes(name)) return next();
         res.setHeader("Content-Type", name.endsWith(".js") ? "text/javascript" : name.endsWith(".png") ? "image/png"
-          : name.endsWith(".shortcut") ? "application/octet-stream" : "application/manifest+json");
+          : name.endsWith(".shortcut") ? "application/octet-stream" : name.endsWith(".pdf") ? "application/pdf" : "application/manifest+json");
         res.end(fs.readFileSync(path.join(dir, name)));
       });
     },

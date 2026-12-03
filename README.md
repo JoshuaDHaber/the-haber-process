@@ -1,19 +1,49 @@
 # The Haber Process
 
-Live at [process.jdhaber.com](https://process.jdhaber.com).
+**A live NFL and NBA player-projection model, priced against the sportsbooks and graded in the open.**
 
-A full-stack web app that projects NFL and NBA player stats, prices the projections against live sportsbook prop lines, and ranks the best bets of the week.
+[**Live site →** process.jdhaber.com](https://process.jdhaber.com) · [Model accuracy](https://process.jdhaber.com/model) · [About the project](https://process.jdhaber.com/about)
 
-**Markets:** rushing yards, receiving yards, passing yards, rush + receiving yards, receptions, passing touchdowns, longest reception, longest rush, anytime touchdown, first touchdown scorer, and team moneyline (each team's chance to win).
+The Haber Process projects every player's stat line for the coming games, prices those projections against live prop lines from the sportsbooks, and publishes how accurate the model has been. It's a full-stack app I designed, built and run in production: a React + TypeScript front end, a FastAPI + Postgres back end, and a pandas/SciPy model, deployed as one container on Railway and refreshed by scheduled jobs.
 
-- **Front end:** React + TypeScript (Vite, TanStack Query, Recharts).
-- **Back end:** FastAPI + SQLAlchemy on Postgres (locally too; SQLite still works, and the unit tests use it).
-- **Model:** pandas / SciPy projection engine with a walk-forward backtest.
-- **Data:** [nflverse](https://github.com/nflverse/nflverse-data) for stats, schedules (with game-time weather), rosters and injuries; ESPN's public injury feed for news lines and estimated returns; [The Odds API](https://the-odds-api.com) for prop lines; [Open-Meteo](https://open-meteo.com) (free, no key) for kickoff forecasts at outdoor stadiums.
+![This week's NFL games: win chances, spreads, weather and the top-priced prop for each game](docs/screenshots/board.png)
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/game.png" alt="A game page: model vs market win chances, a generated rundown, and the game's best-priced props"></td>
+    <td width="50%"><img src="docs/screenshots/model.png" alt="Model check: walk-forward backtest error for each market against a naive baseline, with calibration tables"></td>
+  </tr>
+  <tr>
+    <td>A game page: the model's and the market's win chances, a written rundown, and the best-priced props.</td>
+    <td>Model check: every market's backtest error against a naive baseline, with calibration tables.</td>
+  </tr>
+</table>
+
+## Engineering highlights
+
+- **A model that's graded in the open.** A walk-forward backtest projects every past game using only data from before kickoff and scores it against a last-5-games baseline (6–10% lower error in every yardage market). Win probabilities come from the backtest's own residuals, and the calibration tables are published, including where the closing betting line beats the model. See [Backtest](#backtest).
+- **A scheduled data pipeline.** nflverse stats, schedules and rosters, ESPN injury news, The Odds API's prop lines and Open-Meteo forecasts, pulled by background jobs behind a single-flight lock on a schedule shaped to fit a 500-credit monthly odds quota.
+- **Pricing on request, not in batch.** EVs and win chances are computed per request and memoized by (run, odds version, market weight), so the UI re-prices instantly when a setting changes.
+- **Correlated same-game parlays.** Legs in one game move together, so parlays are priced with a Gaussian copula over correlations fitted on the backtest, then checked on held-out weeks.
+- **Accounts without passwords.** Google OAuth or an emailed sign-in link, httpOnly cookie sessions, an age gate, and preferences, favorites and a bet tracker that sync across devices.
+- **Mobile-first and accessible.** An installable PWA with light and dark themes, keyboard-sortable tables, focus management and screen-reader announcements.
+- **Tested and shipped through CI.** 500+ backend tests (pytest) run on SQLite and again on a real Postgres 18, plus 240+ front-end tests (Vitest), a type check and a production build, on every pull request.
+
+## Stack
+
+| Layer | Tools |
+|---|---|
+| Front end | React 18, TypeScript, Vite, TanStack Query, Recharts |
+| Back end | Python 3.12, FastAPI, SQLAlchemy, Pydantic, PostgreSQL (SQLite for unit tests) |
+| Model | pandas, NumPy, SciPy |
+| Infrastructure | Docker, Railway (one service, Infrastructure as Code in `.railway/`), GitHub Actions |
+| Data | [nflverse](https://github.com/nflverse/nflverse-data), ESPN's public injury feed, [The Odds API](https://the-odds-api.com), [Open-Meteo](https://open-meteo.com) |
+
+**Markets:** rushing, receiving and passing yards, rush + receiving yards, receptions, passing touchdowns, longest reception and rush, anytime and first touchdown scorer, and team moneylines. The NBA side (a switch at the top of the page) covers points, rebounds, assists, threes, steals, blocks and their combinations: see [NBA](#nba).
 
 > A modeling and software project, not betting advice. See [Limitations](#limitations).
 
-**NBA too.** A switch at the top of the page (🏈 NFL / 🏀 NBA, remembered in your browser) flips the whole site to the NBA: see [NBA](#nba).
+**How it's built:** I own the product, the modeling and the architecture, and I write and review the code with an AI pair programmer (Claude Code). Every change lands through a pull request with tests, CI and a written description of what changed and how it was checked. Operating notes (hosting, refreshing a local database, test accounts) are in [docs/operations.md](docs/operations.md).
 
 ## What the app does
 
@@ -212,23 +242,25 @@ Two guards keep bad data from topping the board:
 
 ### Backtest
 
-Walk-forward: every game from 2025 week 6 onward is projected using only earlier data, compared with a naive last-5-games average.
+Walk-forward: every game from 2025 week 6 onward is projected using only earlier data, then compared with a naive last-5-games average. These are the numbers as of 2026 week 13; the [Model check](https://process.jdhaber.com/model) page always shows the current ones.
 
 | Market | Games | Model MAE | Last-5 MAE | Bias |
 |---|---|---|---|---|
-| Rushing | 1,002 | 23.2 | 25.1 | +2.1 |
-| Receiving | 1,866 | 23.4 | 24.8 | +0.4 |
-| Passing | 489 | 67.0 | 70.4 | +0.6 |
-| Rush + Rec | 234 | 33.0 | 36.6 | +4.0 |
-| Receptions | 2,116 | 1.69 | 1.78 | -0.0 |
-| Anytime TD (Brier score, lower is better) | 2,634 | 0.190 | 0.201 | 0.000 |
-| Moneyline (Brier; baseline is the home team's usual win rate; the closing line scores 0.209) | 621 | 0.222 | 0.249 | -0.021 |
+| Rushing | 1,500 | 23.5 | 25.1 | +2.0 |
+| Receiving | 2,804 | 23.7 | 25.3 | +2.8 |
+| Passing | 710 | 61.8 | 68.4 | +7.3 |
+| Rush + Rec | 1,261 | 28.7 | 30.6 | +3.7 |
+| Receptions | 2,804 | 1.70 | 1.79 | +0.10 |
+| Anytime TD (Brier score, lower is better) | 3,949 | 0.191 | 0.204 | 0.000 |
+| Moneyline (Brier; baseline is the home team's usual win rate; the closing line scores 0.207) | 721 | 0.220 | 0.249 | -0.025 |
 
-MAE is mean absolute error in yards (catches for receptions); bias is the mean of (actual - projection). The passing market initially ran ~9 yards low because volume shrinkage pulled quarterback attempts toward zero; a per-market setting fixed it.
+MAE is mean absolute error in yards (catches for receptions); bias is the mean of (actual - projection), so a positive bias means projections run low. Passing once ran about 9 yards low because volume shrinkage pulled quarterback attempts toward zero; a per-market setting cut it, and it has drifted back up since, which the live page tracks.
 
 ## Running it
 
-Requires Python 3.9+ and Node 20+. Everything goes through one script:
+For hosting on Railway, copying production data down, the seeded test accounts and phone access over Tailscale, see [docs/operations.md](docs/operations.md).
+
+Requires Python 3.12 and Node 22 (what CI and production use). Everything goes through one script:
 
 ```bash
 ./run.sh setup      # venv + npm install; creates backend/.env (add ODDS_API_KEY there, optional)
@@ -243,113 +275,6 @@ Requires Python 3.9+ and Node 20+. Everything goes through one script:
 **Tests and CI:** `./run.sh test` runs the backend suite (pytest: model math, pricing logic, API behavior) and the frontend typecheck and tests. GitHub Actions runs the same on every push, and runs the backend suite a second time on Postgres. To do that locally, point `TEST_DATABASE_URL` at an empty Postgres database (the suite wipes it first): `TEST_DATABASE_URL=postgresql://localhost/haber_test .venv/bin/python -m pytest -q`.
 
 **Docker** (untested so far): `docker build -t haber-process . && docker run -p 8000:8000 -v haber-process-data:/srv/backend/data haber-process`. Leave `DATABASE_URL` unset for a SQLite file on the volume, or set it to a Postgres URL.
-
-## Hosting: Railway (one service, no sleep)
-
-The `Dockerfile` builds the React app and the API into one container, so on Railway the whole app is one service at one URL. `.railway/railway.ts` describes the Railway project as code (Railway's Infrastructure as Code): build the `Dockerfile`, health-check `/healthz` with a 120 s timeout, restart on failure, one replica, plus the domain and the data volume. Variables stay on Railway; the file never holds them. Run `npm install --prefix .railway` once, then `railway config plan` (read-only) to see what would change. The service reads only this file now (`railway config migrate status` confirms it): the old `railway.json` (Config as Code, which Railway stops reading on 2026-12-01) is gone. Railway doesn't read `.railway/` during deploys; changes to it take effect on `railway config apply`. Use the **Hobby** plan: the Free plan caps a service at 0.5 GB of RAM and $1 of usage a month, which this app outgrows. Leave **Serverless** off so the app never sleeps.
-
-1. **New project → Deploy from GitHub repo** → this repo. Every push to `main` redeploys.
-2. **Database:** *+ New → Database → PostgreSQL* (or `railway add --database postgres`).
-   **Volume:** right-click the service → *Attach volume*, mount path `/srv/backend/data`, for the ESPN cache, which must survive redeploys.
-3. **Variables:** `ODDS_API_KEY`, `DATABASE_URL=${{Postgres.DATABASE_URL}}`, and for accounts `PUBLIC_URL`, `ADMIN_EMAILS` (the
-   accounts that get the admin page), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `RESEND_API_KEY` and `EMAIL_FROM` (see
-   `docs/auth-plan.md`). There's no admin password: sign in with an `ADMIN_EMAILS` account. Requests from the host itself (a
-   `railway ssh` shell) also count as admin, the way back in if that account is ever unreachable. That URL uses Railway's private network, so the database needs no public port. Without `DATABASE_URL` the app uses a SQLite file on the volume.
-4. **Settings → Networking → Generate domain** for a public `*.up.railway.app` URL.
-5. **Bring your data** (optional), so the odds you already paid for come along. From your machine, open a tunnel with `railway connect Postgres --tunnel-only --port 54329`, then run `python -m app.copy_db --from sqlite:///path/to/app.db --to 'postgresql://postgres:<password>@127.0.0.1:54329/railway' --with-history`. The password is the Postgres service's `PGPASSWORD`.
-
-**Scheduled syncs** (`backend/app/scheduler.py`) run inside the web process, on by default on Railway (`AUTO_SYNC=1`) and off elsewhere, so a laptop never spends credits by itself. Times are Eastern:
-
-| When | Sync | Odds |
-|---|---|---|
-| Daily 9:00 AM | Model + top-up | games with no lines, or under 100 lines at least 3 h old |
-| Tue 10:00 AM | New week: recalibrate and project | none |
-| Wed, Thu 10:00 AM | Model + missing odds | games and markets with no lines yet |
-| Thu 4:00 PM, Sat 10:00 AM, Sun 11:00 AM | Model only (injury reports, game statuses) | none |
-| Sun 11:30 AM | Model + fresh lines before the early kickoffs | the main markets again for every game still to kick off today (9 credits a game, about 100 for a Sunday slate), so picks are priced against Sunday morning's lines rather than Thursday's; alternates aren't re-bought |
-
-A slot missed by a redeploy (within 3 hours) runs when the server comes back. Every sync, scheduled or *Run now*, is logged on the admin page.
-
-**Credit floor and key rotation.** Before fetching odds, a sync checks the key's balance (a free call) and skips any game whose cost would take it under `ODDS_CREDIT_FLOOR` (default 10). With a spare key set (`ODDS_API_KEY_NFL_SECONDARY`, `ODDS_API_KEY_NBA_SECONDARY` for the NBA), a sync switches to it instead once the first key can't afford a game, notes *rotate ODDS_API_KEY* in the sync log, and the admin page shows a banner naming the key to replace. Every sync starts from the first key, so once it's replaced it's spent first again. With no spare left, games are skipped and the sync is logged as *Partial*. To rotate, replace the key in the service's *Variables* and deploy. A free key's 500 credits a month covers roughly two to three weeks of syncs (a full week is about 180 credits before top-ups), so expect to rotate keys during the season.
-
-### Refreshing a local database
-
-Production runs on Postgres, so local development does too. A local database doesn't sync on its own and goes stale. To
-bring it up to date, copy production's projections, odds, logged picks and settings down instead of re-fetching them,
-which would spend Odds API credits.
-
-**One-time setup** (Homebrew; production is on Postgres 18):
-
-```bash
-brew install postgresql@18 && brew services start postgresql@18
-createdb haber           # the dev database
-createdb haber_test      # optional: for running the tests on Postgres (the suite wipes it)
-```
-
-**Refresh from production:**
-
-```bash
-railway connect Postgres --tunnel-only --port 54329        # from propmodel/, in another terminal; Ctrl-C when done
-cd backend && NFLPROPS_NO_DOTENV=1 .venv/bin/python -m app.copy_db \
-  --from 'postgresql://claude_ro@127.0.0.1:54329/railway' --to postgresql://localhost/haber --without-accounts
-```
-
-**Run the app on it,** without spending Odds API credits (`NFLPROPS_NO_DOTENV=1` skips `backend/.env` and its real
-key; `AUTO_SYNC=0` turns off the schedule):
-
-```bash
-cd backend && DATABASE_URL=postgresql://localhost/haber AUTO_SYNC=0 NFLPROPS_NO_DOTENV=1 \
-  .venv/bin/uvicorn app.main:app --port 8000
-```
-
-On another port, also set `PUBLIC_URL=http://localhost:<port>`, or sign-in is refused as cross-site. With no email key,
-the sign-in code is printed in the server log.
-
-- **`--without-accounts`:** leaves production's people out (accounts, sessions, tracked bets, saved slips) and keeps the
-  laptop's own test accounts. Always pass it.
-- **Odds history:** it stays behind unless you add `--with-history`.
-- **Credentials:** `claude_ro` is read-only, so the copy can't change production. Its password comes from `~/.pgpass`;
-  without one, use the `postgres` user and the Postgres service's `PGPASSWORD`. Never use it as the `--to` target.
-- **Time:** about 25 seconds.
-- **SQLite still works:** leave `DATABASE_URL` unset for `backend/data/app.db`, and refresh that file with
-  `--to "sqlite:///$PWD/data/app.db"` (back it up first with `sqlite3 data/app.db ".backup <file>"`). The unit tests
-  run on in-memory SQLite by default.
-
-### Test accounts
-
-`app/dev_users.py` makes four signed-in accounts (all `@haber.test`) in states worth testing, built from props on the
-current boards. Re-run `seed` after each refresh so their bets and slip point at games on the new boards.
-
-```bash
-cd backend && DATABASE_URL=postgresql://localhost/haber NFLPROPS_NO_DOTENV=1 .venv/bin/python -m app.dev_users seed
-```
-
-| Account   | State                                                                                                      |
-|-----------|------------------------------------------------------------------------------------------------------------|
-| `new`     | Signed in, 21+ not confirmed: the age gate. Nothing can be saved.                                          |
-| `member`  | 21+, nothing saved: every empty state (My bets, favorites, the slip).                                      |
-| `regular` | 21+, with prefs, favorites, a saved slip, and 8 bets: open and settled (won, lost, push), NFL, NBA and custom, a same-game parlay, a bonus bet, a profit boost, a no-sweat bet. |
-| `admin`   | 21+, the admin page, when the server has `ADMIN_EMAILS=admin@haber.test`.                                  |
-
-**Sign one in** without the emailed code: `python -m app.dev_users cookie regular` (same env as above) prints a
-session token and a line to paste in the browser console. The line signs out any current session, sets the cookie, and
-reloads the page. With curl, use `-b sid=<token>`.
-
-**See the site as a non-admin.** Every request from this machine counts as admin, so a laptop normally shows admin
-controls to everyone. Start the server with `LOCAL_IS_ADMIN=0` to turn that off. Add `ADMIN_EMAILS=admin@haber.test`
-to keep the admin account working.
-
-The script refuses any database that isn't on this machine, including the prod tunnel on port 54329.
-
-## Using it from your phone anywhere (Tailscale, free)
-
-[Tailscale](https://tailscale.com) is a free private network between your own devices, so your phone can reach the app on your Mac from any network without hosting anything.
-
-1. Install Tailscale on the Mac and on the phone ([tailscale.com/download](https://tailscale.com/download)) and sign in to the same account on both.
-2. On the Mac, run `./run.sh lan`. It prints a Tailscale address like `http://100.x.y.z:8000`.
-3. Open that address on the phone.
-
-To use a Tailscale MagicDNS name instead of the numeric address, set `APP_URL=http://your-mac.your-tailnet.ts.net:8000` in `backend/.env`. The Mac must be awake and running the app. Other devices are read-only.
 
 ## Project layout
 

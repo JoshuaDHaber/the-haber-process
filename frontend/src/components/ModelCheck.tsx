@@ -116,11 +116,13 @@ function WeatherCard({ fit, games }: { fit: NonNullable<Meta["weather"]>; games:
   );
 }
 
-export default function ModelCheck({ meta }: { meta: Meta }) {
+/** The model's report card. Public: the backtest, calibration and fitted adjustments. The graded picks (TrackRecord, GradesCard)
+ *  are the owner's, since /api/grades answers 403 to everyone else. */
+export default function ModelCheck({ meta, owner = false }: { meta: Meta; owner?: boolean }) {
   const kinds = Object.keys(meta.backtest) as Kind[];
   return (
     <div className="stack">
-      <TrackRecord />
+      {owner && <TrackRecord />}
       <h3 className="sub-h">Projection accuracy <small className="mut">backtest: every past game, projected with only what was known before it</small></h3>
       <div className="grid">
         {kinds.map((k) => {
@@ -169,7 +171,7 @@ export default function ModelCheck({ meta }: { meta: Meta }) {
           {meta.calibration.reused_from_run ? "; later syncs reuse it until it is recalibrated." : "."}
         </p>
       )}
-      <GradesCard />
+      {owner && <GradesCard />}
       {meta.redistribution && <RedistributionCard r={meta.redistribution} />}
       {meta.weather && <WeatherCard fit={meta.weather} games={meta.games} />}
       <CorrelationCard />
@@ -182,7 +184,7 @@ export default function ModelCheck({ meta }: { meta: Meta }) {
           the spread of outcomes behind every win probability.
         </p>
         <p>
-          The backtest tests accuracy, not profitability — there is no historical odds data in it (the graded picks above are). Treat large
+          The backtest tests accuracy, not profitability — there is no historical odds data in it. Treat large
           edges against sharp markets with suspicion; they usually mean the model is missing context.
         </p>
       </div>
