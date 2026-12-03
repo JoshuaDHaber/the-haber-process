@@ -34,7 +34,7 @@ export default function ProjectionsTable({ rows, onSelect, weather = {}, nba = f
     </EmptyState>
   );
   return (
-    <>
+    <div className="board">
     <SortBar toggle={toggle} arrow={arrow} options={[["mu", "Proj"], ["vol", "Volume"], ["eff", "Efficiency"], ["spread", "Spread"], ["name", "Name"]]} />
     <div className={`card scroll cards${busy ? " refreshing" : ""}`} aria-busy={busy}>
       <table className="t-proj">
@@ -77,6 +77,6 @@ export default function ProjectionsTable({ rows, onSelect, weather = {}, nba = f
         <button className="primary outline" onClick={showMore}>Show more ({visible.length.toLocaleString()} of {sorted.length.toLocaleString()})</button>
       </div>
     )}
-    </>
+    </div>
   );
 }

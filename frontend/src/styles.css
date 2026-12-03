@@ -44,6 +44,9 @@ th:first-child, td:first-child { text-align: left; } tr:last-child td { border-b
 tr.clickable { cursor: pointer; } tr.clickable:hover, tr.clickable:focus { background: var(--chip); outline: none; }
 .pick { font-weight: 600; } .over, .pos { color: var(--good); } .under { color: var(--bad); } .pos { font-weight: 600; }
 .q { color: #b45309; font-size: 12px; }
+/* headings and short labels split evenly across lines; paragraphs avoid leaving one word alone on the last line */
+h1, h2, h3, h4, .tile-label, .es-title, .sub-h, .parlay-h { text-wrap: balance; }
+p, li, dd, .parlay-sub, .tile-cap, .pick-why, .wp-note, .board-note { text-wrap: pretty; }
 .group-toggle { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 13px; cursor: pointer; }
 .cards-toggle { display: none; }
 /* Shapes: a full pill (999px) is something you tap (filters, toggles, tabs). A static label is a .badge: a small
@@ -237,9 +240,13 @@ td > .side-label:first-child { font-weight: 700; font-size: 15px; }
 }
 
 
-/* ---------- phones: table rows become tappable cards ---------- */
+/* ---------- narrow boards: table rows become tappable cards ---------- */
+/* Each board (Best props, Projections, Who's Hot, the promo boards) is a size container, so it switches on its own
+   width rather than the screen's: a phone, a tablet in portrait and a narrow window all get cards, and the table only
+   shows where its columns fit. */
+.board { container: board / inline-size; }
 .sortbar { display: none; }
-@media (max-width: 700px) {
+@container board (max-width: 820px) {
   .sortbar { display: flex; align-items: center; gap: 6px; overflow-x: auto; margin: 0 0 10px; scrollbar-width: none; }
   .sortbar::-webkit-scrollbar { display: none; }
   .sortbar button { flex: none; min-height: 32px; border: 1px solid var(--line); background: var(--card); color: var(--mut); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
@@ -683,6 +690,7 @@ input[type="search"] { font-weight: 400; }
 .info-pop { position: fixed; z-index: 40; transform: translateX(-50%); width: min(280px, calc(100vw - 24px)); padding: 10px 12px; border-radius: 10px; background: var(--ink); color: var(--bg);
   font-size: 12px; font-weight: 400; line-height: 1.45; text-transform: none; letter-spacing: 0; text-align: left; white-space: normal; box-shadow: 0 12px 32px -12px rgba(0,0,0,.45); }
 .info-pop b { display: block; margin-bottom: 2px; font-size: 12px; }
+.info-pop[popover] { inset: auto; margin: 0; border: 0; height: auto; overflow: visible; }   /* undo the browser's centered-popover defaults */
 /* the ⓘ stays 18px so it doesn't stretch the line it sits in; an invisible ring makes the tap target 24px (32px on touch) */
 .info-btn { position: relative; } .info-btn::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; }
 @media (pointer: coarse) { .info-btn::after { inset: -7px; } .chip-x { height: 32px; } }
@@ -751,7 +759,7 @@ input[type="search"] { font-weight: 400; }
 
 /* ---------- numbers line up; text columns read left to right ---------- */
 table, .tile-value, .parlay-odds, .parlay-stats dd, .leg-odds, .pill-count, .count-badge, .slip-total, .side-label, .statusline { font-variant-numeric: tabular-nums; }
-@media (min-width: 701px) {
+@container board (min-width: 821px) {
   .t-picks th:nth-child(2), .t-picks td:nth-child(2), .t-picks th:nth-child(3), .t-picks td:nth-child(3),
   .t-proj th:nth-child(2), .t-proj td:nth-child(2), .t-proj th:nth-child(3), .t-proj td:nth-child(3),
   .t-hot th:nth-child(2), .t-hot td:nth-child(2), .t-hot th:nth-child(3), .t-hot td:nth-child(3) { text-align: left; }
@@ -777,12 +785,20 @@ table, .tile-value, .parlay-odds, .parlay-stats dd, .leg-odds, .pill-count, .cou
 .wp-blend { display: block; } .wp-blend .info-btn { vertical-align: -2px; }
 .t-picks .pick-why, .t-picks .wp-note { white-space: normal; min-width: 18ch; }
 /* a laptop's 1280px fits every column: the player and pick cells wrap their extras (related, matchup) instead of widening the table */
-@media (min-width: 701px) {
+@container board (min-width: 821px) {
   .t-picks td:nth-child(1), .t-picks td:nth-child(3), .t-picks td:nth-child(6) { white-space: normal; }
   .t-picks td:nth-child(1) { min-width: 190px; }
-  .wrap { padding-bottom: 88px; }   /* the last row scrolls clear of the floating Betslip button */
+  .t-picks .wp-note { margin-left: auto; }
 }
-@media (min-width: 701px) { .t-picks .wp-note { margin-left: auto; } }
+/* a board between phone and table width (a tablet in portrait): the cards sit two across */
+@container board (min-width: 600px) and (max-width: 820px) {
+  .t-picks tbody, .t-proj tbody, .t-hot tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+@media (min-width: 701px) { .wrap { padding-bottom: 88px; } }
+/* a board just wide enough for the table (a 1024px screen): tighter cells, so every column fits without a sideways scroll */
+@container board (min-width: 821px) and (max-width: 1080px) {
+  .t-picks th, .t-picks td, .t-proj th, .t-proj td, .t-hot th, .t-hot td { padding-left: 7px; padding-right: 7px; }
+}   /* the last row scrolls clear of the floating Betslip button */
 .spark i.hit { background: var(--good); opacity: 1; }
 
 /* game tiles are links */
@@ -1142,7 +1158,7 @@ header .sub a { color: var(--mut); font-weight: 500; text-decoration: none; } he
   background: var(--chip); color: var(--mut); }
 .wl i.w { background: color-mix(in srgb, var(--good) 16%, transparent); color: var(--good); }
 .t-hot-teams .c-ev { white-space: nowrap; } .t-hot-teams .c-ev .add { margin: 0 0 0 8px; vertical-align: middle; }
-@media (max-width: 700px) {
+@container board (max-width: 820px) {
   .t-hot-teams tr::after { content: none; }
   .t-hot-teams tr:active { border-color: var(--line); }
   .t-hot-teams .c-ev .add { margin: 0 0 0 6px; }
