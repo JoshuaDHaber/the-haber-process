@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { IconChartLine } from "@tabler/icons-react";
 import { useState } from "react";
-import { api, type Kind, type MarketMove } from "../api";
+import { api, type Game, type Kind, type MarketMove } from "../api";
 import { KIND_SHORT, americanOdds, isYesNo, pct, signedPct, signedPts, timeAgo } from "../format";
 import type { League } from "../league";
 import EmptyState, { LoadError } from "./EmptyState";
+import GamePills from "./GamePills";
 import Info from "./Info";
 import Skeleton from "./Skeleton";
 
@@ -27,18 +28,29 @@ export function viewRows(moves: MarketMove[], view: View): MarketMove[] {
 
 /** "Market": the slate's prop market in one place, read from odds already stored (it never spends Odds API credits):
  *  the biggest moves since the first fetch, steam, the lines that haven't budged, and quotes far from the consensus. */
-export default function MarketBoard({ league, onSelect, gameIds }: { league: League; onSelect: (id: string, kind: Kind) => void;
-  /** NBA: the games of the date picked at the top of the page (all of them when omitted). */
-  gameIds?: string[] }) {
+export default function MarketBoard({ league, onSelect, games }: { league: League; onSelect: (id: string, kind: Kind) => void;
+  /** The games to show: the week's (NFL) or those of the date picked at the top of the page (NBA). */
+  games: Game[] }) {
   const q = useQuery({ queryKey: ["market", league], queryFn: api.market });
   const [view, setView] = useState<View>("movers");
   const [allMoves, setAllMoves] = useState(false);
   const [allOut, setAllOut] = useState(false);
+  const [picked, setGame] = useState("all");
+  // a game from another date (NBA) no longer filters: back to every game
+  const game = games.some((g) => g.game_id === picked) ? picked : "all";
+  const gameLabel = games.find((g) => g.game_id === game)?.label;
+  const inGame = gameLabel ? ` in ${gameLabel}` : "";
   if (q.isPending) return <Skeleton kind="rows" label="Loading the market…" />;
   if (q.isError && !q.data) return <LoadError what="the market" retry={q.refetch} />;
-  const keep = gameIds ? new Set(gameIds) : null;
-  const d = keep ? { ...q.data, moves: q.data.moves.filter((m) => keep.has(m.game_id)), outliers: q.data.outliers.filter((o) => keep.has(o.game_id)) } : q.data;
-  if (!d.moves.length && !d.outliers.length) return (
+  const keep = new Set(game !== "all" ? [game] : games.map((g) => g.game_id));
+  const d = { ...q.data, moves: q.data.moves.filter((m) => keep.has(m.game_id)), outliers: q.data.outliers.filter((o) => keep.has(o.game_id)) };
+  const pills = games.length > 1 && <GamePills games={games} selected={game === "all" ? [] : [game]} onChange={(ids) => { setGame(ids[0] ?? "all"); setAllMoves(false); setAllOut(false); }} label="Game" />;
+  if (!d.moves.length && !d.outliers.length) return gameLabel ? (
+    <div className="market">
+      {pills}
+      <EmptyState compact title={`No prop lines stored for ${gameLabel} yet`}>Lines for this game show after the next odds sync that quotes them. Try another game.</EmptyState>
+    </div>
+  ) : (
     <EmptyState icon={IconChartLine} title="No prop lines yet">
       The market board reads the odds fetches already stored for this {league === "nba" ? "slate" : "week"}. It fills in after the next scheduled odds sync.
     </EmptyState>
@@ -50,6 +62,7 @@ export default function MarketBoard({ league, onSelect, gameIds }: { league: Lea
   const outs = allOut ? d.outliers : d.outliers.slice(0, FIRST);
   return (
     <div className={`market${q.isRefetching ? " refreshing" : ""}`} aria-busy={q.isRefetching}>
+      {pills}
       <div className="mkt-tiles">
         <div className="card mkt-tile"><span className="mut">Odds fetches</span><b>{d.fetches}</b>
           <small className="mut">{d.first_at && d.last_at ? (d.fetches > 1 ? `${when(d.first_at)} to ${when(d.last_at)}` : when(d.last_at)) : ""}</small></div>
@@ -60,7 +73,7 @@ export default function MarketBoard({ league, onSelect, gameIds }: { league: Lea
       {d.fetches < 2 && <p className="mut board-note">One odds fetch so far ({d.last_at ? timeAgo(d.last_at) : ""}), so nothing has moved yet. Moves show after the next sync.</p>}
 
       <section className="mkt-section" aria-labelledby="mkt-moves-h">
-        <h3 id="mkt-moves-h" className="sub-h">Line moves since the first fetch <span className="mut">· {rows.length}</span> <Info term="move" /></h3>
+        <h3 id="mkt-moves-h" className="sub-h">Line moves since the first fetch{inGame} <span className="mut">· {rows.length}</span> <Info term="move" /></h3>
         <div className="seg small" role="group" aria-label="Which lines">
           {(["movers", "steam", "flat"] as View[]).map((v) => (
             <button type="button" key={v} className={view === v ? "on" : ""} aria-pressed={view === v} onClick={() => { setView(v); setAllMoves(false); }}>
@@ -98,7 +111,7 @@ export default function MarketBoard({ league, onSelect, gameIds }: { league: Lea
       </section>
 
       <section className="mkt-section" aria-labelledby="mkt-out-h">
-        <h3 id="mkt-out-h" className="sub-h">Off the consensus <span className="mut">· {d.outliers.length}</span></h3>
+        <h3 id="mkt-out-h" className="sub-h">Off the consensus{inGame} <span className="mut">· {d.outliers.length}</span></h3>
         {d.outliers.length === 0 ? (
           <EmptyState compact title="Every book is close to the market">No main line at the last fetch sat far from the consensus or priced 4%+ better than it's worth.</EmptyState>
         ) : <>

@@ -598,6 +598,8 @@ table.wx-games td.num, table.wx-games th.num { text-align: right; }
 /* pill rows: games, markets, over/under, any one-of-several choice */
 .pills, .seg { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 6px; margin-bottom: 2px; scrollbar-width: none; flex-wrap: nowrap; max-width: 100%; }
 .pills::-webkit-scrollbar, .seg::-webkit-scrollbar { display: none; }
+/* a board's game pills sit as far above its controls as on the injury report (.controls gap) */
+.spots > .pills, .market > .pills { margin-bottom: 10px; }
 .pill, .seg button { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; height: 32px; padding: 0 12px; border-radius: 999px;
   border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 13px; font-weight: 500; white-space: nowrap; transition: border-color .15s, background .15s, color .15s; }
 .pill:hover, .seg button:hover { border-color: var(--mut); }
