@@ -432,11 +432,11 @@ table.wx-games td.num, table.wx-games th.num { text-align: right; }
 .go-tabs.fade-r { mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
 .go-tabs.fade-l { mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent); }
 .go-tabs.fade-l.fade-r { mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
-.go-tabs button { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px; cursor: pointer;
+.go-tabs button, .sec-tabs a { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px; cursor: pointer;
   font-size: 14px; font-weight: 500; color: var(--mut); border-bottom: 2px solid transparent; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
-.go-tabs button:hover { color: var(--ink); }
-.go-tabs button.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
-.go-tabs button:focus-visible { outline: 2px solid var(--acc2); outline-offset: -4px; border-radius: 8px; }
+.go-tabs button:hover, .sec-tabs a:hover { color: var(--ink); }
+.go-tabs button.on, .sec-tabs a.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+.go-tabs button:focus-visible, .sec-tabs a:focus-visible { outline: 2px solid var(--acc2); outline-offset: -4px; border-radius: 8px; }
 .go-tab-n { font-size: 11px; font-weight: 600; color: var(--mut); background: color-mix(in srgb, var(--ink) 8%, transparent); border-radius: 999px; padding: 1px 6px; }
 .go-panel { gap: 18px; }
 @media (max-width: 700px) {
@@ -444,7 +444,7 @@ table.wx-games td.num, table.wx-games th.num { text-align: right; }
   .go-head { padding-top: 2px; } .go-title .mut { display: none; }
   .go-tabs { position: sticky; top: var(--topbar-h, 56px); z-index: 8; margin: 0 -16px; padding: 0 8px;
     background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
-  .go-tabs button { padding: 0 10px; font-size: 13px; }
+  .go-tabs button, .sec-tabs a { padding: 0 10px; font-size: 13px; }
 }
 /* the Overview: win chances beside the weather strip and rundown, then a preview of each tab with a link to it */
 .go-hero { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "ml wx" "ml rd"; align-items: start; }
@@ -1083,10 +1083,6 @@ header .sub a { color: var(--mut); font-weight: 500; text-decoration: none; } he
 
 /* favorites: teams (Preferences, starred and first on Games) and players (the drawer's star, Compare's picker) */
 .prefs-wide { grid-column: 1 / -1; }
-.tab-order { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; counter-reset: tab; }
-.tab-order li { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; border: 1px solid var(--line); border-radius: 8px; counter-increment: tab; }
-.tab-order li::before { content: counter(tab); color: var(--mut); font-size: 12px; width: 16px; }
-.tab-order li span { flex: 1; font-weight: 600; } .tab-order .icon-btn:disabled { opacity: .35; cursor: default; border-color: var(--line); }
 .fav-teams h4 { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; color: var(--mut); }
 .fav-team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
 /* the site's pressed chip (.chip-btn[aria-pressed]), with a logo */
@@ -1294,3 +1290,7 @@ button.primary:focus-visible, a.primary:focus-visible { outline: 2px solid var(-
 .about ul { padding-left: 18px; } .about li + li { margin-top: 6px; }
 .about h3 { margin-top: 0; }
 .about li a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* a group's sub-tabs (Picks, Research): the game page's tab row, under the status line, with a rule beneath */
+.sec-tabs { margin: 10px 0 0; border-bottom: 1px solid var(--line); }
+@media (max-width: 700px) { .sec-tabs { margin: 8px -16px 0; } }   /* sticky and full width, as on a game page */

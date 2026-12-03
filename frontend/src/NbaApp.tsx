@@ -2,7 +2,7 @@ import { IconCalendarOff } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { api, type BacktestStat, type Filters, type Game, type InjuryReport, type Kind, type NbaMeta } from "./api";
-import { useSettingsReady } from "./auth";
+import { useAuth, useSettingsReady } from "./auth";
 import { metaQuery, slateQueries } from "./slateQueries";
 import BookSelect from "./components/BookSelect";
 import GamePills from "./components/GamePills";
@@ -45,19 +45,29 @@ import Skeleton from "./components/Skeleton";
 import { BASE } from "./env";
 import MyBets from "./components/MyBets";
 import Preferences from "./components/Preferences";
-import { orderTabs, PREFERRED_GAME_BOOK, useBoardBook, usePref } from "./prefs";
+import { PREFERRED_GAME_BOOK, useBoardBook, usePref } from "./prefs";
+import { groupOf, groupTarget, rememberTab, type NavGroup } from "./nav";
+import SectionTabs from "./components/SectionTabs";
 
 const PlayerDrawer = lazy(() => importOrReload(() => import("./components/PlayerDrawer")));
 const AdminPage = lazy(() => importOrReload(() => import("./components/AdminPage")));
 
 type Tab = "games" | "picks" | "hot" | "parlays" | "promos" | "injuries" | "spots" | "market" | "projections" | "compare" | "check" | "admin" | "about" | "account" | "bets";
-const TABS: [Tab, string][] = [["games", "Games"], ["picks", "Best props"], ["parlays", "Parlays"], ["hot", "Who's Hot"], ["promos", "Promos"], ["injuries", "Injuries"], ["spots", "Soft spots"], ["market", "Market"], ["projections", "Projections"], ["compare", "Compare"],
-  ["check", "Model check"], ["about", "About"], ["admin", "Admin"]];
-/** Sections under the top bar's More menu. */
-const MORE: Tab[] = ["promos", "injuries", "spots", "market", "compare", "check", "about", "admin"];
-/** Sections only the site owner sees (signed in with an ADMIN_EMAILS account): meta.can_write. Model check is public; its
- *  graded-picks cards stay the owner's (/api/nba/grades answers 403 to everyone else). */
-const OWNER_ONLY: Tab[] = ["admin"];
+/** The top bar's five groups (the phone's bottom bar has the first three, the rest under More). Picks and Research show
+ *  their sections as sub-tabs on the page; every section keeps its own URL. My bets, Preferences and Admin live in the
+ *  account menu. */
+const GROUPS: NavGroup<Tab>[] = [
+  { key: "games", label: "Games", tabs: ["games"] },
+  { key: "picks", label: "Picks", tabs: ["picks", "parlays", "hot", "promos"] },
+  { key: "research", label: "Research", tabs: ["projections", "compare", "spots", "market", "injuries"] },
+  { key: "model", label: "Model", tabs: ["check"] },
+  { key: "about", label: "About", tabs: ["about"] },
+];
+/** The owner's Admin page, along the top only when the account menu doesn't carry it (the admin password, or localhost). */
+const ADMIN_GROUP: NavGroup<Tab> = { key: "admin", label: "Admin", tabs: ["admin"] };
+/** Each section's name as a sub-tab. */
+const SUB_LABEL: Partial<Record<Tab, string>> = { picks: "Best props", parlays: "Parlays", hot: "Who's Hot", promos: "Promos", projections: "Projections",
+  compare: "Compare", spots: "Soft spots", market: "Market", injuries: "Injuries" };
 /** Each section's path under /nba: /nba/props, /nba/parlays, ... (Games is the front page). */
 const SLUGS: Record<Tab, string> = { games: "", picks: "props", hot: "hot", parlays: "parlays", promos: "promos", injuries: "injuries", spots: "soft-spots", market: "market", projections: "projections", compare: "compare",
   check: "model", about: "about", admin: "admin", account: "account", bets: "bets" };
@@ -103,7 +113,7 @@ export default function NbaApp() {
   const { selected, open: openPlayer, close: closePlayer, remember: rememberKind } = useSelectedPlayer();
   // the game page's sportsbook: a preference, remembered in this browser and the account (prefs.ts)
   const [gameBook, setGameBook] = usePref("game_book");
-  const [tabOrder] = usePref("tab_order");
+  const user = useAuth()?.user;
   // which game date to show: null follows today (or the next date with games), "all" shows both
   const [datePick, setDatePick] = useState<string | null>(() => param("date"));
   // which promotion the Promos page shows (Early win by default)
@@ -196,6 +206,13 @@ export default function NbaApp() {
   const latestOdds = oddsAt;
   const pricedPage = knownPath && (!!openedGame || tab === "games" || tab === "picks" || tab === "hot" || tab === "parlays" || tab === "promos");
   const href = (t: Tab) => leaguePath("nba", SLUGS[t]);
+  // the top bar shows groups: each opens at the sub-tab last used in it this visit
+  const groups = m.can_write && !user?.is_admin ? [...GROUPS, ADMIN_GROUP] : GROUPS;
+  const group = knownPath ? groupOf(groups, tab) : undefined;
+  if (group) rememberTab("nba", groups, tab);
+  const groupTab = (k: string): Tab => { const g = groups.find((x) => x.key === k); return g ? groupTarget("nba", g) : (k as Tab); };
+  const onGroup = (k: string) => goTab(groupTab(k));
+  const groupHref = (k: string) => href(groupTab(k));
   // when the next scheduled sync runs, for empty boards to say when to check back
   const nextUpdate = m.auto_sync?.enabled ? m.auto_sync.next_at : null;
   const facts: LiveFacts = { runAt: m.run?.created_at, odds: m.odds, books: m.books, autoSync: m.auto_sync };
@@ -208,7 +225,7 @@ export default function NbaApp() {
 
   return (
     <div className="wrap">
-      <TopBar tabs={orderTabs(m.can_write ? TABS : TABS.filter(([k]) => !OWNER_ONLY.includes(k)), tabOrder)} home="games" more={MORE} tab={knownPath ? tab : undefined} onTab={goTab} href={href} />
+      <TopBar tabs={groups.map((g): [string, string] => [g.key, g.label])} home="games" tab={knownPath ? group?.key ?? tab : undefined} onTab={onGroup} href={groupHref} />
       <main id="main" tabIndex={-1}>
       <p className="statusline">
         {m.run ? `${seasonLabel} · ${m.run.slate.map(day).join(" & ")} · projections ${timeAgo(m.run.created_at)}` : "No projections yet"}
@@ -235,6 +252,7 @@ export default function NbaApp() {
         <NbaGameOverview key={openedGame.game_id} game={openedGame} books={m.books} book={pageBook} onBook={setGameBook} marketWeight={debounced.marketWeight}
           onBack={() => (pushedGame.current ? window.history.back() : openGame(null))} onSelect={select} />
       ) : !knownPath ? <NotFound home={href("games")} homeLabel="Go to the games" onHome={() => goTab("games")} /> : <>
+        {group && group.tabs.length > 1 && <SectionTabs label={group.label} tabs={group.tabs.map((t): [Tab, string] => [t, SUB_LABEL[t] ?? TITLE[t]])} tab={tab} href={href} onTab={goTab} />}
         <PageHead
           title={tab === "picks" ? <>Best props at <BookSelect inline books={m.books} book={filters.book} allLabel="every book" onChange={(b) => setFilters({ ...filters, book: b })} /></>
             : tab === "hot" ? <>Who's Hot at <BookSelect inline books={m.books} book={filters.book} allLabel="every book" onChange={(b) => setFilters({ ...filters, book: b })} /></>

@@ -43,7 +43,7 @@ export function useGameView(views: readonly GameView[]): [GameView, (v: GameView
 
 /** Keeps --topbar-h on the page at the sticky top bar's height (it wraps to two lines on tablets and grows with a phone's
  *  notch), so the game header sticks right under it. */
-function useTopbarHeight() {
+export function useTopbarHeight() {
   useEffect(() => {
     const bar = document.querySelector<HTMLElement>(".topbar");
     if (!bar) return;
