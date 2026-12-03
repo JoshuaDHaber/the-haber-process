@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boostPct, costOf, leadOf, legLeague, NO_PROMO, parseOdds, promoBody, promoOf, promoReady, promoReturn, refundOf, signedMoney, type TrackedBet, type TrackedLeg, voidableLegs, winReturn } from "./bets";
+import { patchBet, boostPct, costOf, leadOf, legLeague, NO_PROMO, parseOdds, promoBody, promoOf, promoReady, promoReturn, refundOf, signedMoney, type TrackedBet, type TrackedLeg, voidableLegs, winReturn } from "./bets";
 
 describe("bets helpers", () => {
   it("reads American odds typed by hand and refuses anything else", () => {
@@ -85,5 +85,21 @@ describe("promos", () => {
     const ew = (lead: string) => ({ ...NO_PROMO, kind: "early_win" as const, lead });
     expect([leadOf(ew("10")), leadOf(ew("17")), leadOf(ew("0")), leadOf(ew("41")), leadOf(ew("9.5")), leadOf(ew(""))]).toEqual([10, 17, null, null, null, null]);
     expect([promoReady(ew("10"), 5), promoReady(ew(""), 5)]).toEqual([true, false]);
+  });
+
+  it("works out an edited bet the way the server will, so the card can show it at once", () => {
+    const b = { id: 1, stake: 10, odds: 150, bonus: false, boost: null, boost_cap: null, no_sweat: null, early_win: null, status: "open",
+      to_pay: 25, payout: null, profit: null, settled_by: null, needs_payout: false, tags: ["a"], notes: null } as unknown as TrackedBet;
+    expect(patchBet(b, { tags: ["a", "b"] })).toMatchObject({ tags: ["a", "b"], to_pay: 25 });
+    expect(patchBet(b, { stake: 20, odds: -200 }).to_pay).toBe(30);
+    expect(patchBet(b, { bonus: true }).to_pay).toBe(15);                   // a bonus bet's stake isn't returned
+    expect(patchBet(b, { bonus: false, boost: 50 })).toMatchObject({ boost: 50, to_pay: 32.5 });
+    expect(patchBet({ ...b, boost: 50 }, { bonus: false, boost: 0 }).boost).toBeNull();   // 0 takes it off
+    expect(patchBet(b, { status: "won" })).toMatchObject({ status: "won", settled_by: "user", payout: 25, profit: 15 });
+    expect(patchBet(b, { status: "won", payout: 18 })).toMatchObject({ payout: 18, profit: 8 });
+    expect(patchBet(b, { status: "lost" })).toMatchObject({ payout: 0, profit: -10 });
+    expect(patchBet(b, { status: "push" })).toMatchObject({ payout: 10, profit: 0 });
+    expect(patchBet({ ...b, status: "won", payout: 25, profit: 15, settled_by: "user" }, { status: "open" }))
+      .toMatchObject({ status: "open", settled_by: null, payout: null, profit: null });
   });
 });
