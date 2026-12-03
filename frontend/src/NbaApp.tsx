@@ -7,8 +7,6 @@ import { metaQuery, slateQueries } from "./slateQueries";
 import BookSelect from "./components/BookSelect";
 import GamePills from "./components/GamePills";
 import Freshness, { StaleBanner, latestFetch, oddsLevel } from "./components/Freshness";
-import Methodology from "./components/Methodology";
-import About from "./components/About";
 import LiveIntro, { type LiveFacts } from "./components/LiveIntro";
 import { routeClick } from "./components/NavLink";
 import { useBetSlip } from "./BetSlipContext";
@@ -26,16 +24,12 @@ import { GameInjuries } from "./components/Injuries";
 import NbaGameOverview from "./components/NbaGameOverview";
 import ParlayTiles from "./components/ParlayTiles";
 import PicksTable from "./components/PicksTable";
-import PlayerCompare from "./components/PlayerCompare";
 import ProjectionsTable from "./components/ProjectionsTable";
-import SoftSpots from "./components/SoftSpots";
-import MarketBoard from "./components/MarketBoard";
 import EmptyState, { LoadError } from "./components/EmptyState";
-import KingBoard from "./components/KingBoard";
-import TokenBoard from "./components/TokenBoard";
 import TopTiles, { type Tile } from "./components/TopTiles";
 import { KIND_LABEL, NBA_KINDS, easternToday, isYesNo, americanOdds, fmtProj, fmtSd, matchup, playLabel, projCaption, signedPct, timeAgo } from "./format";
 import { importOrReload } from "./staleChunk";
+import { About, KingBoard, MarketBoard, Methodology, MyBets, PlayerCompare, Preferences, SoftSpots, TokenBoard } from "./lazyPages";
 import { localWhen } from "./sync";
 import { filterParams, filtersFromUrl, leaguePath, param, setParams, useDocumentTitle, useSection } from "./route";
 import NotFound from "./components/NotFound";
@@ -43,8 +37,6 @@ import { useDebounced } from "./useDebounced";
 import { useParlayBoard } from "./useParlayBoard";
 import Skeleton from "./components/Skeleton";
 import { BASE } from "./env";
-import MyBets from "./components/MyBets";
-import Preferences from "./components/Preferences";
 import { PREFERRED_GAME_BOOK, useBoardBook, usePref } from "./prefs";
 import { groupOf, groupTarget, rememberTab, type NavGroup } from "./nav";
 import SectionTabs from "./components/SectionTabs";
@@ -266,6 +258,8 @@ export default function NbaApp() {
             </select>
           )} />
         <TopTiles tiles={tiles} />
+        {/* sections loaded on first open (lazyPages.ts) show a skeleton while their code arrives */}
+        <Suspense fallback={<Skeleton kind="cards" label="Loading this page…" />}>
         {tab === "games" && <Games games={dateGames} picks={slatePicks.data ?? []} moneylines={moneylines.data ?? []} injuries={injuries.data} onOpen={openGame} nextUpdate={nextUpdate} />}
         {(tab === "picks" || tab === "projections" || tab === "hot") && <Controls filters={filters} onChange={setFilters} games={dateGames} showPickControls={tab === "picks"} allMarkets={tab === "hot" ? "All markets" : undefined} />}
       {tab === "picks" && !!picks.data?.length && <HowToRead />}
@@ -291,6 +285,7 @@ export default function NbaApp() {
         {tab === "admin" && <Suspense fallback={<Skeleton kind="cards" />}><AdminPage embedded /></Suspense>}
         {tab === "account" && <Preferences books={m.books} />}
         {tab === "bets" && <MyBets />}
+        </Suspense>
       </>}
 
       </div>
