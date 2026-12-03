@@ -55,7 +55,10 @@ function store<K extends PrefKey>(k: K, v: Prefs[K]) {
 const same = (a: unknown, b: unknown) => (Array.isArray(a) && Array.isArray(b) ? a.join() === b.join() : a === b);
 
 /** Change settings here (and in the account, when signed in). */
-export function setPrefs(p: Partial<Prefs>, { save = true } = {}) {
+export function setPrefs(input: Partial<Prefs>, { save = true } = {}) {
+  // only settings this build knows: an account can still hold one a later build dropped (tab_order), and the server
+  // sends it back with the rest
+  const p = Object.fromEntries(Object.entries(input).filter(([k]) => Object.hasOwn(STORE, k))) as Partial<Prefs>;
   // choosing the default value (FanDuel) still counts as choosing it, so it's stored the first time
   const changed = (Object.keys(p) as PrefKey[]).filter((k) => p[k] !== undefined
     && (!same(p[k], current[k]) || (!isStored(k) && STORE[k][2](p[k] as never) != null)));

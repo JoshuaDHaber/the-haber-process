@@ -17,6 +17,13 @@ describe("prefs", () => {
     expect(changedPrefs()).toEqual({ theme: "dark", game_book: DEFAULTS.game_book, one_per_player: false });
     setPrefsSink(null);
   });
+
+  it("ignores a setting this build doesn't know, such as one an account saved before it was dropped", () => {
+    const before = getPrefs();
+    expect(() => setPrefs({ tab_order: ["games", "picks"], theme: "light" } as never, { save: false })).not.toThrow();
+    expect(getPrefs()).toEqual({ ...before, theme: "light" });
+    expect(getPrefs()).not.toHaveProperty("tab_order");
+  });
 });
 
 describe("the board's sportsbook", () => {
