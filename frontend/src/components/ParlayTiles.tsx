@@ -10,7 +10,7 @@ import Avatar from "./Avatar";
 import GamePills from "./GamePills";
 import { Star } from "./icons";
 import Info from "./Info";
-import SidePill from "./SidePill";
+import SideLabel from "./SideLabel";
 import { PickAvatar } from "./TeamLogo";
 import EmptyState from "./EmptyState";
 import Skeleton from "./Skeleton";
@@ -78,7 +78,7 @@ function ParlayCard({ p, lead, onSelect }: { p: Parlay; lead: boolean; onSelect?
           <p className="parlay-sub mut">{p.blurb}</p>
         </div>
         <span className="parlay-meta mut">
-          {p.sameGame && <span className="sg-tag">Same game <Info term="sameGame" /></span>}
+          {p.sameGame && <span className="badge">Same game <Info term="sameGame" /></span>}
           {p.legs.length} legs
         </span>
       </header>
@@ -101,7 +101,7 @@ function ParlayCard({ p, lead, onSelect }: { p: Parlay; lead: boolean; onSelect?
         {p.legs.map((l) => (
           <li key={`${l.player_id}-${l.kind}-${l.side}-${l.line}`}>
             <PickAvatar name={l.name} kind={l.kind} team={l.team} gameId={l.game_id} />
-            <span className="leg-main"><LegName l={l} onSelect={onSelect} /> <SidePill kind={l.kind} side={l.side} line={l.line} />
+            <span className="leg-main"><LegName l={l} onSelect={onSelect} /> <SideLabel kind={l.kind} side={l.side} line={l.line} />
               {mixedAlt && l.alt && <span className="alt">alt</span>}
               <small>{namesItself(l.kind) ? "" : `${KIND_LABEL[l.kind]} · `}{pct(l.prob, 0)} · {l.team} {l.home ? "vs" : "@"} {l.opp}</small></span>
             <span className="leg-odds">{americanOdds(l.odds)}</span>
@@ -127,7 +127,7 @@ function AltProps({ props, onSelect }: { props: ParlayLeg[]; onSelect?: OnSelect
           return (
             <li key={leg.id}>
               <Avatar name={l.name} size={26} />
-              <span className="leg-main"><LegName l={l} onSelect={onSelect} /> <SidePill kind={l.kind} side={l.side} line={l.line} />
+              <span className="leg-main"><LegName l={l} onSelect={onSelect} /> <SideLabel kind={l.kind} side={l.side} line={l.line} />
                 <small>{KIND_LABEL[l.kind]}{l.mainLine != null && l.mainLine !== l.line ? ` · main line ${l.mainLine}` : ""} · {l.team} {l.home ? "vs" : "@"} {l.opp}</small></span>
               <span className="leg-odds">{americanOdds(l.odds)}<small>{pct(l.prob, 0)} · <span className={l.ev > 0 ? "pos ev-text" : "ev-text"}>{signedPct(l.ev)} EV</span></small></span>
               <button className={`add ${on ? "on" : ""}${clash ? " clash" : ""}`} onClick={() => slip.toggle(leg)} aria-pressed={on}

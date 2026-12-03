@@ -2,8 +2,8 @@ import type { GameWeather } from "../api";
 import { notableWeather, weatherShort, weatherText, wxEffect } from "../format";
 import { WeatherIcon } from "./icons";
 
-/** A small flag on a row when kickoff weather is notable, with the adjustment it made to this projection. */
-export default function WeatherChip({ weather, wx }: { weather?: GameWeather | null; wx?: number | null }) {
+/** A short note on a row's second line when kickoff weather is notable, with the adjustment it made to this projection. */
+export default function WeatherNote({ weather, wx }: { weather?: GameWeather | null; wx?: number | null }) {
   const effect = wxEffect(wx);
   if (!weather || (!notableWeather(weather) && !effect)) return null;
   const text = weatherText(weather);
@@ -11,7 +11,7 @@ export default function WeatherChip({ weather, wx }: { weather?: GameWeather | n
   const title = `${weather.stadium ? weather.stadium + ": " : ""}${text ?? "forecast"} at kickoff.` +
     (effect ? ` Projection adjusted ${effect} for weather.` : " No adjustment for this market.");
   return (
-    <span className={`wx-chip${effect ? (wx! < 1 ? " down" : " up") : ""}`} title={title}>
+    <span className="row-meta" title={title}>
       <WeatherIcon name={short.icon} />{short.text}{effect && <> · {effect}</>}
     </span>
   );

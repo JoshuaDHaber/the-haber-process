@@ -13,7 +13,7 @@ import { FavStar, InjuryIcon, WeatherIcon } from "./icons";
 import EmptyState from "./EmptyState";
 import { localWhen } from "../sync";
 import { favoritesFirst, useFavorites } from "../favorites";
-import SidePill from "./SidePill";
+import SideLabel from "./SideLabel";
 import { routeClick } from "./NavLink";
 
 interface Props {
@@ -70,7 +70,7 @@ function Tile({ g, picks, ml, injuries, onOpen, favs }: { g: Game; picks: Pick[]
       <span className="gt-prop">
         <span className="tile-label">Top prop</span>
         {top ? <>
-          <span className="gt-prop-main"><b>{top.name}</b> <SidePill kind={top.kind} side={top.side} line={top.line} /></span>
+          <span className="gt-prop-main"><b>{top.name}</b> <SideLabel kind={top.kind} side={top.side} line={top.line} /></span>
           <span className="mut">{KIND_LABEL[top.kind]} · {americanOdds(top.odds)} <BookName book={top.book} size={14} /> · <span className="ev-text">{signedPct(top.ev)} EV</span></span>
         </> : <span className="mut">No +EV props yet</span>}
       </span>

@@ -55,7 +55,7 @@ function Row({ p, onSelect }: { p: InjuredPlayer; onSelect: Props["onSelect"] })
   return (
     <li className="inj-row">
       <span className={`inj-badge ${b.cls}`} title={b.title}>{b.text}</span>
-      <span className="pos-pill">{p.pos}</span>
+      <span className="pos-tag">{p.pos}</span>
       <span className="inj-name">
         {p.kind ? <button className="link strong" onClick={() => onSelect(p.player_id, p.kind as Kind)} title="Open his projections and props">{p.name}</button> : p.name}
         {(p.injury || practice) && <span className="mut"> {[p.rest ? "" : p.injury, practice && `${practice} in practice`].filter(Boolean).join(" · ")}</span>}

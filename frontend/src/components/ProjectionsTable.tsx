@@ -9,7 +9,7 @@ import EmptyState from "./EmptyState";
 import Avatar from "./Avatar";
 import SortBar, { SortTh } from "./SortBar";
 import Spark from "./Spark";
-import WeatherChip from "./WeatherChip";
+import WeatherNote from "./WeatherNote";
 import MatchupGrade from "./MatchupGrade";
 
 export const THIN_TITLE = "Only a game or two of history (a rookie, or back from IR): a rough guess, shown for reference and never priced";
@@ -52,12 +52,12 @@ export default function ProjectionsTable({ rows, onSelect, weather = {}, nba = f
               <td>
                 <div className="pcell">
                   <Avatar name={p.name} size={34} />
-                  <div><b>{p.name}</b> <span className="pos-pill">{p.pos}</span> <span className="mut">{p.team}</span>{p.status && <span className="q"> {p.status}</span>}{p.thin && <> <span className="thin-pill" title={THIN_TITLE}>Thin history</span></>}</div>
+                  <div><b>{p.name}</b> <span className="pos-tag">{p.pos}</span>&nbsp;<span className="mut">{p.team}</span>{p.status && <span className="q"> {p.status}</span>}{p.thin && <> <span className="badge" title={THIN_TITLE}>Thin history</span></>}</div>
                 </div>
               </td>
               <td>{KIND_LABEL[p.kind]}</td>
-              <td>{matchup(p.opp, p.home)}{!isYesNo(p.kind) && <WeatherChip weather={weather[p.game_id]} wx={p.wx} />}
-                <MatchupGrade kind={p.kind} pos={p.pos} opp={p.opp} rank={p.dvp_rank} n={p.dvp_n} factor={p.dvp} slot={p.dvp_slot} /></td>
+              <td>{matchup(p.opp, p.home)}<span className="row-ctx">{!isYesNo(p.kind) && <WeatherNote weather={weather[p.game_id]} wx={p.wx} />}
+                <MatchupGrade kind={p.kind} pos={p.pos} opp={p.opp} rank={p.dvp_rank} n={p.dvp_n} factor={p.dvp} slot={p.dvp_slot} /></span></td>
               <td data-label="Proj"><b>{fmtProj(p.kind, p.mu)}</b></td>
               <td data-label="SD">{isYesNo(p.kind) ? "–" : fmtSd(p.kind, p.sd)}</td>
               <td data-label={nba ? "Minutes" : "Volume"}>{p.vol.toFixed(1)}</td>

@@ -10,7 +10,7 @@ import { toAmerican, toDecimal, toWin } from "../slip";
 import { useDebounced } from "../useDebounced";
 import PromoFields from "./PromoFields";
 import Sheet from "./Sheet";
-import SidePill from "./SidePill";
+import SideLabel from "./SideLabel";
 import TagInput from "./TagInput";
 
 type Mode = "prop" | "other";
@@ -254,7 +254,7 @@ export default function AddBetSheet({ onClose, defaultLeague, sharedSlip }: { on
                 <li key={l.custom ? `custom-${i}` : `${l.player.player_id}-${l.kind}-${i}`}>
                   {l.custom
                     ? <span><b>{l.text}</b> <span className="st">You mark it</span></span>
-                    : <span><b>{l.player.name}</b> <SidePill kind={l.kind} side={l.side} line={l.line} />{!namesItself(l.kind) && <span className="mut"> {KIND_LABEL[l.kind]}</span>}</span>}
+                    : <span><b>{l.player.name}</b> <SideLabel kind={l.kind} side={l.side} line={l.line} />{!namesItself(l.kind) && <span className="mut"> {KIND_LABEL[l.kind]}</span>}</span>}
                   <span className="add-leg-end">{l.odds != null && <span className="mut">{americanOdds(l.odds)}</span>}
                     <button type="button" className="icon-btn add-leg-x" aria-label={`Remove ${l.custom ? l.text : l.player.name}`} onClick={() => setLegs(legs.filter((_, j) => j !== i))}>
                       <IconX size={14} stroke={2} aria-hidden /></button></span>
@@ -275,7 +275,7 @@ export default function AddBetSheet({ onClose, defaultLeague, sharedSlip }: { on
                   found.data.map((p) => (
                     <button type="button" role="listitem" key={`${p.player_id}-${p.game_id}`} className="menu-item" onClick={() => pickPlayer(p)}>
                       <span><b>{p.name}</b> <span className="mut">{p.pos} · {p.team} vs {p.opp} · {when(p.kickoff)}</span>
-                        {p.started && <span className="bet-pill">Started</span>}</span>
+                        {p.started && <span className="badge">Started</span>}</span>
                     </button>
                   ))}
               </div>
@@ -283,7 +283,7 @@ export default function AddBetSheet({ onClose, defaultLeague, sharedSlip }: { on
           </> : <>
             <div className="add-player">
               <span><b>{player.name}</b> <span className="mut">{player.team} vs {player.opp} · {when(player.kickoff)}</span>
-                {player.started && <span className="bet-pill">Started</span>}</span>
+                {player.started && <span className="badge">Started</span>}</span>
               <button type="button" className="link" onClick={() => setPlayer(null)}>Change</button>
             </div>
             <div className="track-fields">

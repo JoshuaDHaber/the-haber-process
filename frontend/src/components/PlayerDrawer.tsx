@@ -124,7 +124,7 @@ export default function PlayerDrawer({ playerId, initialKind, pick, marketWeight
               <Avatar name={data.name} src={data.headshot} size={84} />
               <div>
                 <div className="pd-name"><h2>{data.name}</h2><FavButton player={data} /></div>
-                <div className="mut"><span className="pos-pill">{data.pos}</span> {data.team} {matchup(proj.opp, proj.home)}{proj.thin && <> <span className="thin-pill">Thin history</span></>}</div>
+                <div className="mut"><span className="pos-tag">{data.pos}</span> {data.team} {matchup(proj.opp, proj.home)}{proj.thin && <> <span className="badge">Thin history</span></>}</div>
               </div>
             </div>
             {wxText && (
@@ -217,7 +217,7 @@ export default function PlayerDrawer({ playerId, initialKind, pick, marketWeight
             </div>
             {proj.thin ? (
               <p className="thin-note mut">
-                <span className="thin-pill">Thin history</span> {data.name} has only a game or two of history (a rookie, or back from IR),
+                <span className="badge">Thin history</span> {data.name} has only a game or two of history (a rookie, or back from IR),
                 so this projection is a rough guess. It isn't priced against sportsbook lines and stays out of Best props and parlays.
               </p>
             ) : (

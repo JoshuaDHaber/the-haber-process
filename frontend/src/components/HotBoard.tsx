@@ -14,12 +14,12 @@ import Info, { type Term } from "./Info";
 import MatchupGrade from "./MatchupGrade";
 import { MoneylineAdd } from "./Moneylines";
 import { PickAvatar } from "./TeamLogo";
-import SidePill from "./SidePill";
+import SideLabel from "./SideLabel";
 import Skeleton from "./Skeleton";
 import SortBar, { SortTh } from "./SortBar";
 import Spark from "./Spark";
 import type { Tile } from "./TopTiles";
-import WeatherChip from "./WeatherChip";
+import WeatherNote from "./WeatherNote";
 
 /** Wins in a row that make a team "on a streak" (backend engine/moneyline.MIN_STREAK). */
 const MIN_TEAM_STREAK = 3;
@@ -73,7 +73,7 @@ function HotTeams({ teams, weather, busy }: { teams: HotTeam[]; weather: Record<
                       <div>
                         <b>{t.name}</b> <span className="mut">{t.team}</span>
                         <br /><span className="mut">{matchup(t.opp, t.home)} · {kickoff(t.gameday, t.gametime)}</span>
-                        <WeatherChip weather={weather[t.game_id]} />
+                        <span className="row-ctx"><WeatherNote weather={weather[t.game_id]} /></span>
                       </div>
                     </div>
                   </td>
@@ -156,17 +156,17 @@ export default function HotBoard({ board, onSelect, weather = {} }: { board: Ret
                     <div className="pcell">
                       <Avatar name={r.name} size={34} />
                       <div>
-                        <b>{r.name}</b> <span className="pos-pill">{r.pos}</span> <span className="mut">{r.team}</span>
+                        <b>{r.name}</b> <span className="pos-tag">{r.pos}</span>&nbsp;<span className="mut">{r.team}</span>
                         {r.status && <span className="q"> {r.status}</span>}
-                        {r.flagged && <span className="flag" title={`${flagChip(r).title}, so Best props hides this price`}>{flagChip(r).label}</span>}
+                        {r.flagged && <span className="badge warn flag" title={`${flagChip(r).title}, so Best props hides this price`}>{flagChip(r).label}</span>}
                         <br /><span className="mut">{matchup(r.opp, r.home)} · {kickoff(r.gameday, r.gametime)}</span>
-                        {!isYesNo(r.kind) && <WeatherChip weather={weather[r.game_id]} wx={r.wx} />}
-                        <MatchupGrade kind={r.kind} pos={r.pos} opp={r.opp} rank={r.dvp_rank} n={r.dvp_n} slot={r.dvp_slot} side={r.side} quiet />
+                        <span className="row-ctx">{!isYesNo(r.kind) && <WeatherNote weather={weather[r.game_id]} wx={r.wx} />}
+                          <MatchupGrade kind={r.kind} pos={r.pos} opp={r.opp} rank={r.dvp_rank} n={r.dvp_n} slot={r.dvp_slot} side={r.side} quiet /></span>
                       </div>
                     </div>
                   </td>
                   <td className="c-market">{KIND_LABEL[r.kind]}</td>
-                  <td><SidePill kind={r.kind} side={r.side} line={r.line} /><br /><span className="mut">{americanOdds(r.odds)} · <BookName book={r.book} size={14} /></span></td>
+                  <td><SideLabel kind={r.kind} side={r.side} line={r.line} /><br /><span className="mut">{americanOdds(r.odds)} · <BookName book={r.book} size={14} /></span></td>
                   <td data-label={`Last ${games}`} className="c-run">
                     <Spark values={r.recent} line={isYesNo(r.kind) ? undefined : r.line} side={r.side} />
                     <br /><b className={r.streak === r.window ? "run-full" : undefined}>{runText(r)}</b>

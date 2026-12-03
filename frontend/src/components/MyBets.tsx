@@ -12,7 +12,7 @@ import BookBadge from "./BookBadge";
 import BookSelect from "./BookSelect";
 import Menu, { MenuItem } from "./Menu";
 import PromoFields from "./PromoFields";
-import SidePill from "./SidePill";
+import SideLabel from "./SideLabel";
 import { openSignIn } from "./SignIn";
 import Skeleton from "./Skeleton";
 import TagInput from "./TagInput";
@@ -50,7 +50,7 @@ function LegRow({ leg, bet, onUndo, busy }: { leg: TrackedLeg; bet: TrackedBet; 
     <li className={`bet-leg${leg.result ? ` r-${leg.result}` : ""}`}>
       <span className="bet-leg-mark" role="img" aria-label={word || "not graded yet"}>{Mark && <Mark size={15} stroke={2.25} aria-hidden />}</span>
       <span className="bet-leg-main">
-        <b>{leg.name}</b> <SidePill kind={leg.kind} side={leg.side} line={leg.line} />
+        <b>{leg.name}</b> <SideLabel kind={leg.kind} side={leg.side} line={leg.line} />
         {!namesItself(leg.kind) && <span className="mut"> {KIND_SHORT[leg.kind]}</span>}
         {leg.alt && <span className="alt">alt</span>}
         <span className="mut bet-leg-sub">{leg.team} {leg.opp ? `vs ${leg.opp}` : ""} · {new Date(leg.kickoff + "Z").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}
@@ -98,15 +98,15 @@ function BetCard({ bet, knownTags, onTag }: { bet: TrackedBet; knownTags: string
   const canSave = stakeN > 0 && !!oddsN && promoReady(promo, stakeN);
   // what a screen reader hears for this card's ⋯ button, so each card's reads differently
   const what = bet.kind === "custom" ? bet.description ?? "" : bet.legs.map((l) => l.name).join(", ");
-  const promoPills = [
-    bet.bonus && <span key="b" className="bet-pill" title="Placed with a bonus bet: not counted as money you staked">Bonus bet</span>,
-    bet.boost && <span key="x" className="bet-pill" title={bet.boost_cap && bet.boost_cap < bet.stake
+  const promoBadges = [
+    bet.bonus && <span key="b" className="badge" title="Placed with a bonus bet: not counted as money you staked">Bonus bet</span>,
+    bet.boost && <span key="x" className="badge" title={bet.boost_cap && bet.boost_cap < bet.stake
       ? `A ${bet.boost}% profit boost on the first ${money(bet.boost_cap)} of the stake: that part's winnings pay ${1 + bet.boost / 100}x, the rest the plain price`
       : `A ${bet.boost}% profit boost: a win pays ${1 + bet.boost / 100}x the winnings at these odds`}>
       {bet.boost}% boost{bet.boost_cap && bet.boost_cap < bet.stake ? ` · up to ${money(bet.boost_cap)}` : ""}</span>,
-    bet.no_sweat && <span key="n" className="bet-pill" title={`A no-sweat bet: if it loses, ${money(bet.no_sweat)} comes back as a bonus bet`}>No sweat</span>,
-    bet.early_win && <span key="e" className="bet-pill" title={`An early-win token: it pays as a win once the team leads by ${bet.early_win}, even if they lose`}>Early win · up {bet.early_win}</span>,
-    bet.late && <span key="l" className="bet-pill" title="Added after its game had started, so the result may have been known">Added late</span>,
+    bet.no_sweat && <span key="n" className="badge" title={`A no-sweat bet: if it loses, ${money(bet.no_sweat)} comes back as a bonus bet`}>No sweat</span>,
+    bet.early_win && <span key="e" className="badge" title={`An early-win token: it pays as a win once the team leads by ${bet.early_win}, even if they lose`}>Early win · up {bet.early_win}</span>,
+    bet.late && <span key="l" className="badge" title="Added after its game had started, so the result may have been known">Added late</span>,
   ].filter(Boolean);
   const showTags = bet.tags.length > 0 && !editing;
   // a pushed or voided bonus bet: the book hands the bonus bet back, rather than any cash
@@ -132,8 +132,8 @@ function BetCard({ bet, knownTags, onTag }: { bet: TrackedBet; knownTags: string
           </Menu>
         </span>
       </header>
-      {(promoPills.length > 0 || showTags) && (
-        <div className="bet-tags">{promoPills}
+      {(promoBadges.length > 0 || showTags) && (
+        <div className="bet-tags">{promoBadges}
           {showTags && bet.tags.map((t) => <button key={t} className="tag-chip" onClick={() => onTag(t)} title={`Show bets tagged ${t}`}>{t}</button>)}</div>
       )}
       <ul className="bet-legs">{bet.legs.map((l) => <LegRow key={l.id} leg={l} bet={bet} busy={leg.isPending} onUndo={() => leg.mutate({ id: l.id, on: false })} />)}</ul>
@@ -159,7 +159,7 @@ function BetCard({ bet, knownTags, onTag }: { bet: TrackedBet; knownTags: string
           <div className="bet-void-legs">
             {voidable.map((l, i) => (
               <button key={l.id} type="button" className="chip-btn" autoFocus={i === 0} disabled={leg.isPending} onClick={() => leg.mutate({ id: l.id, on: true })}>
-                <b>{l.name}</b> {l.kind !== "custom" && <SidePill kind={l.kind} side={l.side} line={l.line} />}
+                <b>{l.name}</b> {l.kind !== "custom" && <SideLabel kind={l.kind} side={l.side} line={l.line} />}
               </button>
             ))}
           </div>

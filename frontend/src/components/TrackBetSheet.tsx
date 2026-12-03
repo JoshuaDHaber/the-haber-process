@@ -9,7 +9,7 @@ import { parlay, toWin, type Leg } from "../slip";
 import BookBadge from "./BookBadge";
 import PromoFields from "./PromoFields";
 import Sheet from "./Sheet";
-import SidePill from "./SidePill";
+import SideLabel from "./SideLabel";
 import TagInput from "./TagInput";
 import { openSignIn } from "./SignIn";
 
@@ -78,7 +78,7 @@ export default function TrackBetSheet({ book, legs, stake: slipStake, promo: sli
     <ul className="track-legs">
       {legs.map((l) => (
         <li key={l.id}>
-          <span><b>{l.name}</b> <SidePill kind={l.kind} side={l.side} line={l.line} />{!namesItself(l.kind) && <span className="mut"> {KIND_SHORT[l.kind]}</span>}</span>
+          <span><b>{l.name}</b> <SideLabel kind={l.kind} side={l.side} line={l.line} />{!namesItself(l.kind) && <span className="mut"> {KIND_SHORT[l.kind]}</span>}</span>
           <span className="mut">{americanOdds(l.odds)}</span>
         </li>
       ))}

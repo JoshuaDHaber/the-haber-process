@@ -62,7 +62,7 @@ export default function GamePlayerSearch({ rows, onSelect }: { rows: Projection[
               <li key={p.player_id} role="option" aria-selected={i === active} className={i === active ? "on" : ""}
                 onMouseEnter={() => setActive(i)} onMouseDown={(e) => { e.preventDefault(); pick(p); }}>
                 <Avatar name={p.name} size={30} />
-                <span><b>{p.name}</b> <span className="pos-pill">{p.pos}</span> <span className="mut">{p.team}</span>{p.status && <small className="q"> {p.status}</small>}</span>
+                <span><b>{p.name}</b> <span className="pos-tag">{p.pos}</span>&nbsp;<span className="mut">{p.team}</span>{p.status && <small className="q"> {p.status}</small>}</span>
                 <span className="go-hit-kinds">
                   {p.kinds.filter((k) => !isYesNo(k)).slice(0, 3).map((k) => (
                     <button key={k} tabIndex={-1} onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); pick(p, k); }} title={`Open ${p.name}'s ${KIND_SHORT[k].toLowerCase()}`}>{KIND_SHORT[k]}</button>

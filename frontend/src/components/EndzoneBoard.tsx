@@ -29,7 +29,7 @@ function Row({ r, gameId, onSelect, top }: { r: EndzoneRow; gameId: string; onSe
         <div className="pcell">
           <PickAvatar name={r.name} kind={player ? "td" : "ml"} team={r.team} gameId={gameId} size={34} />
           <div>
-            <b>{r.name}</b> {player && <><span className="pos-pill">{r.pos}</span> <span className="mut">{r.team}</span></>}
+            <b>{r.name}</b> {player && <><span className="pos-tag">{r.pos}</span>&nbsp;<span className="mut">{r.team}</span></>}
             {r.status && <span className="q"> {r.status}</span>}
             <br /><span className="mut">{player ? (r.n_tds ? `${r.n_tds} TD${r.n_tds === 1 ? "" : "s"} in three seasons` : "No recent TDs: his position's lengths")
               : r.kind === "other" ? "Everyone not listed, at league-wide lengths" : "Defensive and return TDs"}</span>
