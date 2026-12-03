@@ -16,6 +16,7 @@ import { getLeague, setLeague as storeLeague, type League } from "./league";
 import { leagueClients as clients, sharedClient } from "./queryClients";
 import { restoreCache, saveCache } from "./persistCache";
 import { prefetchLeague } from "./slateQueries";
+import { prefetchPages } from "./lazyPages";
 import { lastAccount, loadAuth } from "./auth";
 import "./styles.css";
 
@@ -44,9 +45,13 @@ function Root() {
     const stops = (["nfl", "nba"] as League[]).map((l) => saveCache(clients[l], l, () => books.current, lastAccount));
     return () => stops.forEach((s) => s());
   }, []);
-  // once this page has loaded, the other league in the background
+  // once this page has loaded, the other league and the sections loaded on demand, in the background
   useEffect(() => {
-    const ready = () => whenIdle(() => prefetchLeague(other(getLeague())));
+    const ready = () => {
+      whenIdle(() => prefetchLeague(other(getLeague())));
+      // the on-demand sections later still, so their code never competes with the slate's own requests on a slow phone
+      setTimeout(() => whenIdle(prefetchPages), 4000);
+    };
     if (document.readyState === "complete") ready(); else window.addEventListener("load", ready, { once: true });
   }, []);
   const lastBooks = useRef(booksKey);

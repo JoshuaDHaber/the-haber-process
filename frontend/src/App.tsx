@@ -9,15 +9,9 @@ import GameOverview from "./components/GameOverview";
 import GameWeather from "./components/GameWeather";
 import Games from "./components/Games";
 import Injuries from "./components/Injuries";
-import ModelCheck from "./components/ModelCheck";
 import ParlayTiles from "./components/ParlayTiles";
 import PicksTable from "./components/PicksTable";
-import PlayerCompare from "./components/PlayerCompare";
 import ProjectionsTable from "./components/ProjectionsTable";
-import SoftSpots from "./components/SoftSpots";
-import MarketBoard from "./components/MarketBoard";
-import EndzoneBoard from "./components/EndzoneBoard";
-import TokenBoard from "./components/TokenBoard";
 import { isYesNo, KIND_LABEL, americanOdds, fmtProj, fmtSd, marketLabel, projCaption, matchup, playLabel, signedPct, timeAgo } from "./format";
 import { useLeague } from "./LeagueContext";
 import BookSelect from "./components/BookSelect";
@@ -25,8 +19,6 @@ import Freshness, { StaleBanner, latestFetch, oddsLevel } from "./components/Fre
 import HotBoard, { hotTiles, useHotBoard } from "./components/HotBoard";
 import HowToRead from "./components/HowToRead";
 import PageHead from "./components/PageHead";
-import MyBets from "./components/MyBets";
-import Preferences from "./components/Preferences";
 import { PREFERRED_GAME_BOOK, useBoardBook, usePref } from "./prefs";
 import { groupOf, groupTarget, rememberTab, type NavGroup } from "./nav";
 import SectionTabs from "./components/SectionTabs";
@@ -34,13 +26,12 @@ import ResponsibleGaming from "./components/ResponsibleGaming";
 import TopBar from "./components/TopBar";
 import TopTiles, { type Tile } from "./components/TopTiles";
 import { importOrReload } from "./staleChunk";
+import { About, EndzoneBoard, MarketBoard, Methodology, ModelCheck, MyBets, PlayerCompare, Preferences, SoftSpots, TokenBoard } from "./lazyPages";
 import { localWhen } from "./sync";
 import { filterParams, filtersFromUrl, leaguePath, param, setParams, useDocumentTitle, useSection } from "./route";
 import NotFound from "./components/NotFound";
 import { useBetSlip } from "./BetSlipContext";
 import { useSelectedPlayer } from "./playerHash";
-import Methodology from "./components/Methodology";
-import About from "./components/About";
 import LiveIntro, { type LiveFacts } from "./components/LiveIntro";
 import { useDebounced } from "./useDebounced";
 import { routeClick } from "./components/NavLink";
@@ -267,6 +258,8 @@ function PublicApp() {
           : tab === "parlays" && board.book ? <>Parlays at <BookSelect inline books={m.books} book={board.book} onChange={board.setBook} /></>
           : TITLE[tab]} />
       <TopTiles tiles={tiles} />
+      {/* sections loaded on first open (lazyPages.ts) show a skeleton while their code arrives */}
+      <Suspense fallback={<Skeleton kind="cards" label="Loading this page…" />}>
 
       {tab === "games" && <Games games={m.games} nextGames={m.next_games} nextByes={m.next_byes} picks={slatePicks.data ?? []} moneylines={moneylines.data ?? []} injuries={injuries.data} onOpen={openGame} nextUpdate={nextUpdate} />}
       {tab !== "games" && tab !== "model" && tab !== "parlays" && tab !== "promos" && tab !== "admin" && tab !== "about" && tab !== "account" && tab !== "bets" && tab !== "injuries" && tab !== "spots" && tab !== "market" && tab !== "compare" && <Controls filters={filters} onChange={setFilters} games={m.games} showPickControls={tab === "picks"} allMarkets={tab === "hot" ? "All markets" : undefined} />}
@@ -296,6 +289,7 @@ function PublicApp() {
       {tab === "admin" && <Suspense fallback={<Skeleton kind="cards" />}><AdminPage embedded /></Suspense>}
       {tab === "account" && <Preferences books={m.books} />}
       {tab === "bets" && <MyBets />}
+      </Suspense>
       </>}
       </div>
       </main>

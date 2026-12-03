@@ -36,6 +36,14 @@ export default defineConfig({
   base,
   publicDir: false,
   plugins: [react(), pwa()],
+  build: {
+    rollupOptions: {
+      output: {
+        // React and TanStack Query change far less often than the app: their own file stays cached across deploys
+        manualChunks: (id) => (/node_modules\/(react|react-dom|scheduler|@tanstack)\//.test(id) ? "vendor" : undefined),
+      },
+    },
+  },
   server: { port: 5173, proxy: { "/api": "http://localhost:8000" } },
   test: { environment: "node" },
 });
