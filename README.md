@@ -316,3 +316,7 @@ frontend/src/      App, components (picks table, player drawer, line ladder, bet
 - A team model that knows about injuries and quarterbacks (for example, built up from the player projections), and moneylines in the betslip.
 - Multi-leg deep links per sportsbook (today each selection opens as its own link).
 - Same-game hit chances in the betslip (its legs don't carry positions yet), and the book's own same-game price.
+
+## License
+
+The code is [MIT](LICENSE). Data pulled from third-party sources (play-by-play, injury reports, sportsbook prices) stays under those sources' own terms.
