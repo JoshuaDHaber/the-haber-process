@@ -26,6 +26,7 @@ The Haber Process projects every player's stat line for the coming games, prices
 - **Pricing on request, not in batch.** EVs and win chances are computed per request and memoized by (run, odds version, market weight), so the UI re-prices instantly when a setting changes.
 - **Correlated same-game parlays.** Legs in one game move together, so parlays are priced with a Gaussian copula over correlations fitted on the backtest, then checked on held-out weeks.
 - **Accounts without passwords.** Google OAuth or an emailed sign-in link, httpOnly cookie sessions, an age gate, and preferences, favorites and a bet tracker that sync across devices.
+- **A lean first load.** Pages the front page doesn't show load on demand, and React and TanStack Query sit in their own long-cached vendor file, which cut the first download from 301 KB to 164 KB gzipped. The charting library loads in the background after the page is up.
 - **Mobile-first and accessible.** An installable PWA with light and dark themes, keyboard-sortable tables, focus management and screen-reader announcements.
 - **Tested and shipped through CI.** 500+ backend tests (pytest) run on SQLite and again on a real Postgres 18, plus 240+ front-end tests (Vitest), a type check and a production build, on every pull request.
 
