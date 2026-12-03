@@ -42,6 +42,7 @@ import { BASE } from "./env";
 import { withTransition } from "./viewTransition";
 import Tick from "./components/Tick";
 import { playKey } from "./priceMemory";
+import CommandSearch, { searchPages } from "./components/CommandSearch";
 
 // keeps the charting library out of the first load; a tab left open across a deploy reloads to the new build
 const PlayerDrawer = lazy(() => importOrReload(() => import("./components/PlayerDrawer")));
@@ -81,6 +82,7 @@ export default function App() {
 }
 
 function PublicApp() {
+  const { setLeague } = useLeague();
   const [tab, goSection, knownPath] = useSection<Tab>(SLUGS, "nfl", "games");
   const [gameId, setGameId] = useState<string | null>(gameFromHash);
   // true while a game page sits on top of the slate in history, so "All games" can go back instead of stacking another entry
@@ -309,6 +311,9 @@ function PublicApp() {
             onClose={closePlayer} />
         </Suspense>
       )}
+      <CommandSearch league="nfl" games={m.games} onGame={openGame} onPlayer={(id, kind) => select({ id, kind })}
+        pages={[...searchPages(groups, (t) => SUB_LABEL[t] ?? TITLE[t], goTab, [["bets", "My bets"], ["account", "Preferences"]]),
+          { key: "league", label: "NBA", group: "Switch league", go: () => setLeague("nba") }]} />
       <BetSlip />
     </div>
   );

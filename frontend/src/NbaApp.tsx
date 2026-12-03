@@ -43,6 +43,8 @@ import SectionTabs from "./components/SectionTabs";
 import { withTransition } from "./viewTransition";
 import Tick from "./components/Tick";
 import { playKey } from "./priceMemory";
+import CommandSearch, { searchPages } from "./components/CommandSearch";
+import { useLeague } from "./LeagueContext";
 
 const PlayerDrawer = lazy(() => importOrReload(() => import("./components/PlayerDrawer")));
 const AdminPage = lazy(() => importOrReload(() => import("./components/AdminPage")));
@@ -78,6 +80,7 @@ const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefine
 
 /** The NBA side: the next two game dates' moneylines, points/rebounds/assists props and projections, and injuries. */
 export default function NbaApp() {
+  const { setLeague } = useLeague();
   const [tab, goSection, knownPath] = useSection<Tab>(SLUGS, "nba", "games");
   const [gameId, setGameId] = useState<string | null>(gameFromHash);
   const pushedGame = useRef(false);
@@ -305,6 +308,9 @@ export default function NbaApp() {
             onKindChange={rememberKind} onClose={closePlayer} />
         </Suspense>
       )}
+      <CommandSearch league="nba" games={m.games} onGame={openGame} onPlayer={(id, kind) => openPlayer({ id, kind })}
+        pages={[...searchPages(groups, (t) => SUB_LABEL[t] ?? TITLE[t], goTab, [["bets", "My bets"], ["account", "Preferences"]]),
+          { key: "league", label: "NFL", group: "Switch league", go: () => setLeague("nfl") }]} />
       <BetSlip />
     </div>
   );

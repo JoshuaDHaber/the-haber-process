@@ -1,7 +1,8 @@
-import { IconBinoculars, IconChartDots, IconChartLine, IconDots, IconFirstAidKit, IconFlame, IconGift, IconInfoCircle, IconLayoutGrid, IconListDetails, IconReceipt, IconScale, IconSettings,
+import { IconBinoculars, IconChartDots, IconChartLine, IconDots, IconFirstAidKit, IconFlame, IconGift, IconInfoCircle, IconLayoutGrid, IconListDetails, IconReceipt, IconScale, IconSearch, IconSettings,
   IconStack2, type Icon } from "@tabler/icons-react";
 import { useBetSlip } from "../BetSlipContext";
 import Menu, { MenuItem } from "./Menu";
+import { openSearch } from "../search";
 import { routeClick } from "./NavLink";
 
 const ICON: Record<string, Icon> = { games: IconLayoutGrid, picks: IconListDetails, hot: IconFlame, parlays: IconStack2, projections: IconChartLine,
@@ -33,10 +34,14 @@ export default function BottomNav<T extends string>({ tabs, tab, onTab, href }: 
       </button>
       <Menu placement="up" align="end" buttonClass={`bnav-item${inRest ? " on" : ""}`} caret={false}
         label={<><IconDots size={22} stroke={1.75} aria-hidden /><span>{inRest ? SHORT[inRest[0]] ?? inRest[1] : "More"}</span></>}>
-        {(close) => rest.map(([k, label]) => {
-          const I = ICON[k] ?? IconDots;
-          return <MenuItem key={k} on={tab === k} href={href?.(k)} onClick={() => { close(); onTab?.(k); }}><span className="with-icon"><I size={18} stroke={1.75} aria-hidden />{label}</span></MenuItem>;
-        })}
+        {(close) => [
+          // the top bar has no room for search on a phone, so it lives here
+          <MenuItem key="search" onClick={() => { close(); openSearch(); }}><span className="with-icon"><IconSearch size={18} stroke={1.75} aria-hidden />Search</span></MenuItem>,
+          ...rest.map(([k, label]) => {
+            const I = ICON[k] ?? IconDots;
+            return <MenuItem key={k} on={tab === k} href={href?.(k)} onClick={() => { close(); onTab?.(k); }}><span className="with-icon"><I size={18} stroke={1.75} aria-hidden />{label}</span></MenuItem>;
+          }),
+        ]}
       </Menu>
     </nav>
   );
