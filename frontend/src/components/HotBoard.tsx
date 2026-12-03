@@ -111,7 +111,7 @@ export default function HotBoard({ board, onSelect, weather = {} }: { board: Ret
     <SortTh k={key} label={label} extra={term && <Info term={term} />} toggle={toggle} arrow={arrow} sortOf={sortOf} />
   );
   return (
-    <>
+    <div className="board">
       <div className="hot-bar">
         <div className="seg small" role="group" aria-label="Side">
           <button className={side === "Over" ? "on" : ""} aria-pressed={side === "Over"} onClick={() => setSide("Over")}>Hot: over the line</button>
@@ -184,7 +184,7 @@ export default function HotBoard({ board, onSelect, weather = {} }: { board: Ret
           </table>
         </div>
       </>}
-    </>
+    </div>
   );
 }
 

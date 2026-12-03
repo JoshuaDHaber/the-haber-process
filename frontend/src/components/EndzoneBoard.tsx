@@ -60,7 +60,7 @@ export default function EndzoneBoard({ games, gameId, onGame, book, pills, onSel
   const select: Select = (r) => r.player_id && onSelect(r.player_id, r.pick);
   const top = Math.max(0, ...rows.map((r) => r.p_long));
   return (
-    <>
+    <div className="board">
       <div className="hot-bar">
         {pills}
         {games.length > 0 && (
@@ -106,6 +106,6 @@ export default function EndzoneBoard({ games, gameId, onGame, book, pills, onSel
           </div>
         </section>
       </>}
-    </>
+    </div>
   );
 }

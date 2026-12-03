@@ -60,7 +60,7 @@ export default function PicksTable({ picks, onSelect, weather = {}, empty, limit
   );
   if (!picks.length) return empty ? <EmptyState icon={IconClock} compact title={empty.title}>{empty.body}</EmptyState> : <NoPlays filters={filters} onFilters={onFilters} />;
   return (
-    <>
+    <div className="board">
     {!onMore && <>
     <label className="group-toggle mut" title="A player's picks win or lose together, so the board shows his best one and tucks the rest behind it">
       <input type="checkbox" checked={grouped} onChange={(e) => setGrouped(e.target.checked)} /> One pick per player
@@ -127,6 +127,6 @@ export default function PicksTable({ picks, onSelect, weather = {}, empty, limit
       ? <button className="link go-more" onClick={onMore}>See all {rows.length} {grouped ? "players" : "props"} →</button>
       : <button className="link go-more" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `Show all ${rows.length} ${grouped ? "players" : "props"}`}</button>
     )}
-    </>
+    </div>
   );
 }

@@ -90,7 +90,7 @@ export default function KingBoard({ gameday, book, pills, onSelect, games, nextU
   const unprojected = slate.filter((g) => { const [, , away, home] = g.game_id.split("_"); return !teams.has(away) && !teams.has(home); });
   const empty = !q.isLoading && !failed && !players.length;
   return (
-    <>
+    <div className="board">
       <div className="hot-bar">{pills}</div>
       {players.length > 0 && <HowToRead storageKey="how-to-read-king-dismissed">
         <ol>
@@ -125,6 +125,6 @@ export default function KingBoard({ gameday, book, pills, onSelect, games, nextU
           ? <>Not projected yet: {unprojected.map((g) => g.label).join(", ")}.</>
           : <>{missing} of {slate.length} games aren't projected yet.</>} They join the board once the model projects them.</p>}
       </>}
-    </>
+    </div>
   );
 }

@@ -1,5 +1,5 @@
 import { IconInfoCircle } from "@tabler/icons-react";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 
 /** One sentence for each number a casual bettor might not know. */
 export const GLOSSARY = {
@@ -38,7 +38,10 @@ export type Term = keyof typeof GLOSSARY;
 export default function Info({ term }: { term: Term }) {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const ref = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLSpanElement>(null);
   const [title, body] = GLOSSARY[term];
+  // in the top layer (the Popover API), so no card, drawer or size container clips or re-anchors it
+  useLayoutEffect(() => { if (at) (pop.current as (HTMLSpanElement & { showPopover?: () => void }) | null)?.showPopover?.(); }, [at]);
   const show = () => {
     const r = ref.current!.getBoundingClientRect();
     setAt({ x: Math.min(Math.max(r.left + r.width / 2, 150), window.innerWidth - 150), y: r.bottom + 6 });
@@ -65,7 +68,7 @@ export default function Info({ term }: { term: Term }) {
         onClick={open} onPointerEnter={(e) => { if (e.pointerType === "mouse") show(); }} onPointerLeave={(e) => { if (e.pointerType === "mouse") setAt(null); }}>
         <IconInfoCircle size={14} stroke={1.75} aria-hidden />
       </button>
-      {at && <span className="info-pop" role="tooltip" style={{ left: at.x, top: at.y }}><b>{title}</b>{body}</span>}
+      {at && <span ref={pop} className="info-pop" role="tooltip" {...{ popover: "manual" }} style={{ left: at.x, top: at.y }}><b>{title}</b>{body}</span>}
     </>
   );
 }

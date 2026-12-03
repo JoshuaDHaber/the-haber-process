@@ -56,7 +56,7 @@ export default function TokenBoard({ book, marketWeight, gameIds, pills, nextUpd
   const empty = !q.isLoading && !failed && !sorted.length;
   const hasRows = sorted.length > 0;
   return (
-    <>
+    <div className="board">
       <div className="hot-bar">
         {pills}
         {hasRows && <div className="seg small" role="group" aria-label="Lead the token needs">
@@ -122,6 +122,6 @@ export default function TokenBoard({ book, marketWeight, gameIds, pills, nextUpd
         </div>
         {unpriced.length > 0 && <p className="mut board-note">Not priced yet: {unpriced.map((g) => g.label).join(", ")}. They join the board once the books post a spread.</p>}
       </>}
-    </>
+    </div>
   );
 }
