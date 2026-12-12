@@ -12,7 +12,7 @@ import { BetSlipProvider, useBetSlip } from "./BetSlipContext";
 import { holdSharedText } from "./bets";
 import { allowedBooks } from "./legalBooks";
 import { LeagueContext } from "./LeagueContext";
-import { getLeague, setLeague as storeLeague, type League } from "./league";
+import { LEAGUES, getLeague, setLeague as storeLeague, type League } from "./league";
 import { leagueClients as clients, sharedClient } from "./queryClients";
 import { restoreCache, saveCache } from "./persistCache";
 import { prefetchLeague } from "./slateQueries";
@@ -22,13 +22,12 @@ import "./styles.css";
 import { installHistoryTransitions } from "./viewTransition";
 
 const Privacy = lazy(() => importOrReload(() => import("./components/Privacy")));
-/** Pages outside both leagues: where the emailed sign-in link lands, and the privacy policy. */
+/** Pages outside the leagues: where the emailed sign-in link lands, and the privacy policy. */
 const PAGES: Record<string, () => React.ReactNode> = {
   [`${BASE}signin`]: () => <SignInLink />,
   [`${BASE}privacy`]: () => <Suspense fallback={null}><Privacy /></Suspense>,
 };
 
-const other = (l: League): League => (l === "nba" ? "nfl" : "nba");
 const whenIdle = (f: () => void) => ("requestIdleCallback" in window ? window.requestIdleCallback(f, { timeout: 4000 }) : setTimeout(f, 2000));
 
 function Root() {
@@ -41,15 +40,15 @@ function Root() {
   const books = useRef(booksKey);
   books.current = booksKey;
   // the last games pages this browser saw, shown at once while they refresh; then kept saved as they change
-  useState(() => (["nfl", "nba"] as League[]).forEach((l) => restoreCache(clients[l], l, booksKey, lastAccount())));
+  useState(() => LEAGUES.forEach((l) => restoreCache(clients[l], l, booksKey, lastAccount())));
   useEffect(() => {
-    const stops = (["nfl", "nba"] as League[]).map((l) => saveCache(clients[l], l, () => books.current, lastAccount));
+    const stops = LEAGUES.map((l) => saveCache(clients[l], l, () => books.current, lastAccount));
     return () => stops.forEach((s) => s());
   }, []);
-  // once this page has loaded, the other league and the sections loaded on demand, in the background
+  // once this page has loaded, the other leagues and the sections loaded on demand, in the background
   useEffect(() => {
     const ready = () => {
-      whenIdle(() => prefetchLeague(other(getLeague())));
+      whenIdle(() => LEAGUES.filter((l) => l !== getLeague()).forEach(prefetchLeague));
       // the on-demand sections later still, so their code never competes with the slate's own requests on a slow phone
       setTimeout(() => whenIdle(prefetchPages), 4000);
     };
@@ -64,12 +63,12 @@ function Root() {
   }, [booksKey]);
   const setLeague = (l: League) => {
     storeLeague(l);
-    // each league has its own sections and games: switching lands on the other league's front page
+    // each league has its own sections and games: switching lands on that league's front page
     window.history.pushState(null, "", leaguePath(l));
     window.scrollTo({ top: 0 });
     setLeagueState(l);
   };
-  // back and forward can cross between /nba/... and the NFL's pages
+  // back and forward can cross between /nba/..., /nhl/... and the NFL's pages
   useEffect(() => {
     const sync = () => {
       const l = leagueFromPath();

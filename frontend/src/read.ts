@@ -1,6 +1,7 @@
 // Plain-English summaries written from templates, from numbers the app already has: no model calls, no LLM. The
 // drawer's "read" on one prop and the game page's "rundown". Each function returns sentences; the caller joins them.
 import type { GameContext, GameWeather, Kind, MoneylineGame, Pick, Projection, QuoteSide } from "./api";
+import type { League } from "./league";
 import { KIND_LABEL, americanOdds, fmtProj, isYesNo, pct, playLabel, signedPct } from "./format";
 
 const breakEven = (odds: number) => 1 / (odds > 0 ? 1 + odds / 100 : 1 + 100 / -odds);
@@ -66,10 +67,10 @@ export function propRead({ kind, proj, play, form, matchup }: ReadInput): string
   return out;
 }
 
-const isCount = (k: Kind) => k === "recs" || k === "ptd" || k === "pts" || k === "reb" || k === "ast" || k === "threes" || k === "stl" || k === "blk";
+const isCount = (k: Kind) => k === "recs" || k === "ptd" || k === "pts" || k === "reb" || k === "ast" || k === "threes" || k === "stl" || k === "blk" || k === "sog" || k === "hpts" || k === "hast";
 
 export interface RundownInput {
-  league: "nfl" | "nba";
+  league: League;
   ml?: MoneylineGame | null;
   ctx?: GameContext | null;
   /** The game's priced plays, any EV (the rundown names the best and counts the positive ones). */
@@ -86,8 +87,11 @@ export function gameRundown({ league, ml, ctx, picks, weather }: RundownInput): 
     const [fav, dog] = [...sides].sort((a, b) => b.prob - a.prob);
     const teams = ctx?.teams ?? [];
     const imp = teams.filter((t) => t.implied != null);
-    const spread = ml?.spread != null ? Math.abs(ml.spread) : teams.find((t) => t.team === fav.team)?.spread ?? null;
-    const lead = `${fav.team} ${fav.prob >= 0.55 && spread ? `is a ${spread}-point favorite` : "has the edge"} over ${dog.team}: ${pct(fav.prob, 0)} to win`;
+    // hockey's spread is the puck line, a fixed 1.5 goals: it says nothing about the size of the edge
+    const spread = league === "nhl" ? null : ml?.spread != null ? Math.abs(ml.spread) : teams.find((t) => t.team === fav.team)?.spread ?? null;
+    // within 4 points of even is a coin flip, as the hockey script line says (engine/gamectx.nhl_script)
+    const lead = league === "nhl" && Math.round(fav.prob * 100) < 54 ? `${fav.team} and ${dog.team} are a coin flip: ${pct(fav.prob, 0)} to ${pct(dog.prob, 0)}`
+      : `${fav.team} ${fav.prob >= 0.55 && spread ? `is a ${spread}-point favorite` : "has the edge"} over ${dog.team}: ${pct(fav.prob, 0)} to win`;
     const parts = imp.length === 2
       ? `, and the total of ${imp[0].total} splits ${[...imp].sort((a, b) => b.implied! - a.implied!).map((t) => `${t.team} ${t.implied!.toFixed(1)}`).join(", ")}`
       : "";

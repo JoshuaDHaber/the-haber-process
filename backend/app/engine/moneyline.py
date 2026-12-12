@@ -88,18 +88,19 @@ def walk_forward(sched: pd.DataFrame, season: int, week: int) -> pd.DataFrame:
     return pd.DataFrame(out, columns=["season", "week", "margin", "result", "p_mkt"])
 
 
-def fit_sigma(bt: pd.DataFrame) -> float:
-    """The spread of the margin -> win probability curve that maximizes the backtest's likelihood (ties left out)."""
+def fit_sigma(bt: pd.DataFrame, grid=SIGMA_GRID) -> float:
+    """The spread of the margin -> win probability curve that maximizes the backtest's likelihood (ties left out), from
+    grid (points; the NHL passes its own, in goals)."""
     d = bt[bt.result != 0]
     if len(d) < 50:
-        return 15.0
+        return float(np.median(grid))
     y = (d.result > 0).to_numpy(float)
     m = d.margin.to_numpy()
 
     def loss(s):
         p = np.clip(norm.cdf(m / s), 1e-6, 1 - 1e-6)
         return -np.mean(y * np.log(p) + (1 - y) * np.log(1 - p))
-    return float(min(SIGMA_GRID, key=loss))
+    return float(min(grid, key=loss))
 
 
 def summary(bt: pd.DataFrame, sigma: float) -> dict:

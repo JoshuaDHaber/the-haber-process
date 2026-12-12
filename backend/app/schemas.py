@@ -2,7 +2,8 @@ from typing import Literal, Optional, Union
 
 from pydantic import BaseModel, Field
 
-Kind = Literal["rush", "rec", "pass", "rr", "td", "recs", "ptd", "lng", "rlng", "ftd", "pts", "reb", "ast", "threes", "pra", "pr", "pa", "stl", "blk", "dd", "tpl"]  # pts on: NBA
+Kind = Literal["rush", "rec", "pass", "rr", "td", "recs", "ptd", "lng", "rlng", "ftd", "pts", "reb", "ast", "threes", "pra", "pr", "pa", "stl", "blk", "dd", "tpl",
+               "sog", "hpts", "hast", "ags"]  # pts to tpl: NBA; sog on: NHL
 
 
 class RunInfo(BaseModel):
@@ -24,7 +25,7 @@ class BacktestStat(BaseModel):
     mae_model: float   # mean absolute error in yards; for anytime TD, the Brier score
     mae_naive: float   # same measure for the naive baseline
     bias: float
-    metric: str = "mae"  # "mae" or "brier"
+    metric: str = "mae"  # "mae", "brier" or "rmse" (NHL counts: root mean squared error)
     calibration: list[CalibrationBin] = []
     mae_market: Optional[float] = None              # moneyline: Brier score of the closing moneyline...
     mae_model_market_games: Optional[float] = None  # ...and the model's, on the games that have one
@@ -737,10 +738,12 @@ class AdminState(BaseModel):
     timezone: str
     credits: CreditStatus
     credits_nba: Optional[CreditStatus] = None   # the NBA's own key (ODDS_API_KEY_NBA)
+    credits_nhl: Optional[CreditStatus] = None   # the NHL's own key (ODDS_API_KEY_NHL)
     slots: list[SlotOut]
     runs: list[SyncRunOut]
     job: JobStatus                       # the NFL sync
     job_nba: Optional[JobStatus] = None  # the NBA sync, which can run at the same time
+    job_nhl: Optional[JobStatus] = None  # the NHL sync, likewise
     can_run_projections: bool
     hide_offshore: bool = False
 
@@ -749,7 +752,7 @@ class SiteSettings(BaseModel):
     hide_offshore: bool
 
 
-class NbaRunInfo(BaseModel):
+class NbaRunInfo(BaseModel):   # the NHL's too
     id: int
     season: int                       # ESPN's season year: 2027 is the 2026-27 season
     slate: list[str]                  # the Eastern dates the run projects
@@ -768,6 +771,11 @@ class NbaMeta(BaseModel):
     auto_sync: Optional[AutoSync] = None
     can_write: bool = False
     supports_alt: bool = False        # no alternate-line fetches for the NBA yet
+
+
+class NhlMeta(NbaMeta):
+    """/api/nhl/meta: the NBA's shape (season years and Eastern game dates work the same way)."""
+    league: Literal["nhl"] = "nhl"
 
 
 # ---------- accounts (app/auth.py) ----------
@@ -798,11 +806,12 @@ class LeagueFavorites(BaseModel):
 class Favorites(BaseModel):
     nfl: LeagueFavorites = LeagueFavorites()
     nba: LeagueFavorites = LeagueFavorites()
+    nhl: LeagueFavorites = LeagueFavorites()
 
 
 class FavoritesIn(BaseModel):
     """Replace one league's favorite teams or players (a field left out keeps what the account has)."""
-    league: Literal["nfl", "nba"]
+    league: Literal["nfl", "nba", "nhl"]
     teams: Optional[list[str]] = Field(None, max_length=40)
     players: Optional[list[FavPlayer]] = Field(None, max_length=40)
 
@@ -861,7 +870,7 @@ class BetIn(BaseModel):
     # a custom bet (anything the site can't grade: a spread, a total, another sport, a boost), settled by hand
     description: Optional[str] = None
     starts_at: Optional[str] = None  # when its event starts (ISO, UTC): it can only be tracked before then
-    league: Optional[Literal["nfl", "nba", "oth"]] = None
+    league: Optional[Literal["nfl", "nba", "nhl", "oth"]] = None
     bonus: bool = False              # placed with a bonus bet: not the bettor's money, and a win pays only the profit
     boost: Optional[int] = None      # a profit boost, in percent: the winnings are (1 + boost/100) x what the odds pay
     boost_cap: Optional[float] = None  # the most of the stake the boost covers, in dollars (unset: all of it)
@@ -979,7 +988,7 @@ class BetsOut(BaseModel):
     summary: BetSummary
     books: list[str]                 # every book this person has tracked at, for the filter
     tags: list[str]                  # every tag they've used, for the filter and suggestions
-    leagues: list[str] = []          # the leagues they have bets in (nfl, nba, oth), for the filter
+    leagues: list[str] = []          # the leagues they have bets in (nfl, nba, nhl, oth), for the filter
     can_read_screenshots: bool = False   # Add a bet can read a slip screenshot (app/bet_screens.py)
 
 
@@ -1010,3 +1019,8 @@ class NbaSlate(BaseModel):
     picks: Optional[list[PickOut]] = None
     moneylines: Optional[list[MoneylineGame]] = None
     injuries: Optional[InjuryReport] = None
+
+
+class NhlSlate(NbaSlate):
+    """The NHL games page in one request (GET /api/nhl/slate)."""
+    meta: Optional[NhlMeta] = None

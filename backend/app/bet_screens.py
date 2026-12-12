@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from . import auth, config, share_links, slip_text
-from .bets import ML, NBA_KINDS, recent_players, recent_teams, require_member, upcoming_players, upcoming_teams
+from .bets import ML, NBA_KINDS, NHL_KINDS, recent_players, recent_teams, require_member, upcoming_players, upcoming_teams
 from .db import User
 from .engine import odds
 from .schemas import BetPlayer
@@ -38,6 +38,7 @@ KINDS = {
     "pts": "NBA points", "reb": "NBA rebounds", "ast": "NBA assists", "threes": "NBA 3-pointers made", "pra": "NBA points + rebounds + assists",
     "pr": "NBA points + rebounds", "pa": "NBA points + assists", "stl": "NBA steals", "blk": "NBA blocks", "dd": "NBA double-double",
     "tpl": "NBA triple-double",
+    "sog": "NHL shots on goal", "hpts": "NHL points (goals + assists)", "hast": "NHL assists", "ags": "NHL anytime goalscorer",
 }
 
 SYSTEM = (
@@ -191,17 +192,19 @@ def to_draft(slip: dict, db: Session, now: datetime) -> ScreenDraft:
     teams = {t.lower() for t in slip.get("event", {}).get("teams") or []}
     for raw in slip.get("legs") or []:
         kind, name = raw.get("kind"), raw.get("player")
-        league = None if kind in ("other", ML) else "nba" if kind in NBA_KINDS else "nfl"
+        league = None if kind in ("other", ML) else "nba" if kind in NBA_KINDS else "nhl" if kind in NHL_KINDS else "nfl"
         match = None
         if kind == ML and name:
-            # a team's moneyline: by its nickname, which every book shows ("LA Lakers", "Los Angeles Lakers"), in either league
+            # a team's moneyline: by its nickname, which every book shows ("LA Lakers", "Los Angeles Lakers"), in any league.
+            # Nicknames repeat across leagues (Panthers, Jets, Kings, Rangers): the game whose teams the slip names wins,
+            # then the nearest game
             nick = _norm(name).split()[-1:] or [""]
-            for lg in ("nba", "nfl"):
+            found = []
+            for lg in ("nba", "nhl", "nfl"):
                 pool = pools.setdefault(f"ml-{lg}", upcoming_teams(db, lg, now) + recent_teams(db, lg, now))
-                found = [t for t in pool if _norm(t["name"]).split()[-1:] == nick]
-                if found:
-                    match, league = min(found, key=lambda t: _nearest(t, now)), lg
-                    break
+                found += [(t, lg) for t in pool if _norm(t["name"]).split()[-1:] == nick]
+            if found:
+                match, league = min(found, key=lambda f: (not any(f[0]["opp"].lower() in team for team in teams), *_nearest(f[0], now)))
             raw = {**raw, "line": 0.0, "side": "Over"}
         elif league and name:
             pool = pools.setdefault(league, upcoming_players(db, league, now) + recent_players(db, league, now))

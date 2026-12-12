@@ -252,7 +252,8 @@ def test_moneyline_legs_match_tonights_games_by_nickname(monkeypatch):
     ko = (datetime.utcnow() + timedelta(hours=3)).isoformat()
     board = {"nba": [dict(player_id=t, name=n, pos="", team=t, opp=o, game_id=f"2027_20261104_{o}_{t}", kickoff=ko, kinds=["ml"])
                      for t, n, o in [("LAL", "Los Angeles Lakers", "SAC"), ("SAC", "Sacramento Kings", "LAL"), ("NY", "New York Knicks", "CHI")]],
-             "nfl": [dict(player_id="NYG", name="New York Giants", pos="", team="NYG", opp="DAL", game_id="2026_10_DAL_NYG", kickoff=ko, kinds=["ml"])]}
+             "nfl": [dict(player_id="NYG", name="New York Giants", pos="", team="NYG", opp="DAL", game_id="2026_10_DAL_NYG", kickoff=ko, kinds=["ml"])],
+             "nhl": [dict(player_id="NYR", name="New York Rangers", pos="", team="NYR", opp="BOS", game_id="nhl_2027_20261104_NYR_BOS", kickoff=ko, kinds=["ml"])]}
     monkeypatch.setattr(bet_screens, "upcoming_teams", lambda db, league, now: board[league])
     slip = {"sportsbook": "bet365", "odds": 471, "stake": 15.06, "boost": 15.0, "odds_from_return": True, "legs": [
         {"player": "LA Lakers", "kind": "ml", "side": "Over", "line": 0.0, "odds": -575, "text": "LA Lakers moneyline -575"},

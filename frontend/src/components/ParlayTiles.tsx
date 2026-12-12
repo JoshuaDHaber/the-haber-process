@@ -236,7 +236,7 @@ const Row = ({ tiles, onSelect, label }: { tiles: Parlay[]; onSelect?: OnSelect;
 
 /** Recommended parlays at one sportsbook: tiles of high-probability plays, then ladder-style tiles, each with the combined odds. */
 export default function ParlayTiles({ book, games, selectedGames, onGames, parlays, tdParlays, ladders, altProps, laddersLoading, starterParlays, startersLoading, parlayCounts, onBook, onSelect, quietEmpty = false }: Props) {
-  const nba = getLeague() === "nba";
+  const nba = getLeague() !== "nfl";   // a daily league: no touchdowns
   const all = [...parlays, ...tdParlays, ...ladders, ...starterParlays];
   const likeliest = all.reduce<Parlay | null>((b, p) => (!b || p.prob > b.prob ? p : b), null);
   const rows = ladderRows(ladders, nba);
@@ -249,7 +249,7 @@ export default function ParlayTiles({ book, games, selectedGames, onGames, parla
   if (quietEmpty && !all.length && !laddersLoading && !startersLoading && !altProps.length) return (
     <EmptyState compact title={`No parlays at ${at} for this game yet`}>
       Likely plays need three high-probability props from different players, and ladders and starters need alternate lines {at} links to.
-      Books post more as kickoff nears{book ? ", and another book may have some" : ""}.
+      Books post more as {nba ? "game time" : "kickoff"} nears{book ? ", and another book may have some" : ""}.
     </EmptyState>
   );
   return (
@@ -298,7 +298,7 @@ export default function ParlayTiles({ book, games, selectedGames, onGames, parla
           </section>))
         : laddersLoading ? <Skeleton kind="tiles" label="Loading alternate lines…" />
         : <EmptyState compact title={`No ladders at ${book ?? "this sportsbook"} between +100 and +300`}>
-            Ladders need alternate lines with betslip links. {nba ? "NBA alternate lines come with the day-of props syncs, and not" : "Not"} every book links them, so another book may have some.
+            Ladders need alternate lines with betslip links. {nba ? `${getLeague().toUpperCase()} alternate lines come with the day-of props syncs, and not` : "Not"} every book links them, so another book may have some.
           </EmptyState>}
       </>}
 
@@ -313,7 +313,7 @@ export default function ParlayTiles({ book, games, selectedGames, onGames, parla
       </>}
 
       {empties.length > 0 && (
-        <p className="mut board-note">No {listOf(empties)} at {at} for this game yet. Books add props and alternate lines as kickoff nears{book ? ", and another book may have some" : ""}.</p>
+        <p className="mut board-note">No {listOf(empties)} at {at} for this game yet. Books add props and alternate lines as {nba ? "game time" : "kickoff"} nears{book ? ", and another book may have some" : ""}.</p>
       )}
 
       {altProps.length > 0 && <>

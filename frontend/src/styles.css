@@ -423,6 +423,9 @@ table.wx-games td.num, table.wx-games th.num { text-align: right; }
 .gt-at { color: var(--mut); font-weight: 700; }
 /* the record sits on the abbreviation's baseline, mirrored for the home team so each abbreviation stays beside its logo */
 .gt-abbr { display: flex; align-items: baseline; gap: 6px; }
+/* hockey's W-L-OTL records (13-13-5) don't fit beside the abbreviation on a phone: on those tiles both records sit under it */
+.gt-long .gt-abbr { flex-wrap: wrap; row-gap: 0; } .gt-long .gt-team.home .gt-abbr { justify-content: flex-end; }
+.gt-long .gt-rec { order: 2; flex-basis: 100%; } .gt-long .gt-team.home .gt-rec { text-align: right; }
 .gt-rec, .ml-rec { font-size: 12px; font-weight: 600; color: var(--mut); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .gt-bar { margin: 0; height: 8px; } .gt-bar i { padding: 0; }
 .gt-bar-empty { display: block; border-radius: 999px; background: var(--chip); }

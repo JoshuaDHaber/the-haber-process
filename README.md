@@ -118,6 +118,33 @@ Alternate lines are bought once per game and market, never re-pulled, and The Od
 
 **NBA limitations.** A teammate's absence moves everyone on the team by the same percentage, not more for the players at his position (a first try at weighting by position did no better in the backtest); rookies and players with fewer than 5 NBA games aren't projected; a move to a new team isn't modeled (their old role's minutes carry over), though in the 2025-26 backtest movers' first three games with a new team were projected no worse than anyone's (points MAE 5.1 vs 5.5); alternate lines aren't refreshed before tip-off; back-to-backs, rest days and blowouts aren't modeled.
 
+## NHL
+
+The NHL side works like the NBA's: the **slate** is the next two game dates (Eastern) with games still to start, at `/nhl`, with the same Games, Best props, Parlays, Who's Hot, Projections, Compare, Soft spots, Market, Injuries, Model check and About pages (no Promos: the early-win and King of the Court promotions are basketball's).
+
+- **Markets:** shots on goal, points, assists and anytime goalscorer (yes/no, priced like anytime TD), plus moneylines. Their keys are `sog`, `hpts`, `hast` and `ags`, since a market's key also says which league it's from.
+- **Games:** tiles and game pages as for the NBA, without the puck line (it's always 1.5, so it says nothing): the moneyline card, implied goals split from the total, and a game-script line when the total is unusually high (7+) or low (5.5 or less).
+- **Injuries:** ESPN's report. *Out*, *IR*, *Suspended* and *Doubtful* skaters aren't projected; *Day-to-day* skaters are, and are flagged. Goalies aren't projected.
+
+**Data.** ESPN's public JSON API for the schedule, rosters, skaters' game logs (this season and the two before) and injuries, cached in `backend/data/nhl_cache/`. Lines come from The Odds API (`icehockey_nhl`) with its own key, **`ODDS_API_KEY_NHL`** (spare: `ODDS_API_KEY_NHL_SECONDARY`).
+
+**Model** (`backend/app/nhl/`). Goals, assists and shots = projected time on ice × per-minute rate × opponent factor; points are goals + assists. Time on ice is recency-weighted (8-game half-life); rates use a 40-game half-life, shrunk toward the forward or defenseman average; the opponent factor compares what a defense allowed to each group with those players' usual. Hockey counts are small and more spread out than Poisson, so each market is priced as a negative binomial whose size is fitted by maximum likelihood on the walk-forward backtest (shots about 17, assists about 165, points about 266). The anytime-goal chance is P(1+ goals) from the goals projection, then a logistic correction fitted on the backtest. Team win chances come from a ridge regression of goal margins through a normal curve fitted in the backtest (about 3.4 goals), leaning at least 80% on the market's no-vig chance.
+
+Walk-forward backtest (since October 2025, weekly, rostered skaters with 8+ projected minutes; root-mean-square error, since a plain average miss flatters a model that predicts zero):
+
+| Stat | Games | Model RMSE | Last-10 RMSE |
+|---|---|---|---|
+| Shots on goal | 54,884 | 1.33 | 1.38 |
+| Points | 54,884 | 0.70 | 0.72 |
+| Assists | 54,884 | 0.55 | 0.58 |
+| Anytime goal (Brier) | 54,884 | 0.125 | 0.136 |
+
+**NHL syncs** (Eastern time, every day): 10:30 AM and 2:30 PM fetch moneylines (1 credit) and props for games within 20 hours that don't have them yet (4 per game, plus up to 3 alternate-line markets the first time); 5:30 PM re-pulls every game's props (4 per game). Like the NBA's, that outruns a free 500-credit key in season; trim the 5:30 PM re-pull (`nhl-pregame` in `scheduler.py`) to save about half.
+
+**NHL API:** `GET /api/nhl/meta`, `/api/nhl/picks`, `/api/nhl/projections`, `/api/nhl/moneylines`, `/api/nhl/injuries`, `/api/nhl/grades`, `/api/nhl/players/{id}`, `/api/nhl/players/{id}/lines?kind=sog|hpts|hast|ags`, with the NBA routes' parameters and shapes.
+
+**NHL limitations.** Linemates' injuries and line changes don't move a projection; power-play time isn't modeled apart from total ice time; goalies (and the starting goalie's effect on the other team) aren't modeled; the same-game correlations cover shots, points and assists, so an anytime-goal leg is priced as independent in a parlay.
+
 ## Architecture
 
 ```

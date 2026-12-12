@@ -1,7 +1,7 @@
 import type { Kind, Ladder, Pick } from "./api";
 import { jointProb, legRho, parlayProb, type CorrTable } from "./copula";
 import { isYesNo } from "./format";
-import { getLeague } from "./league";
+import { gameTeams, getLeague } from "./league";
 import { legId, linkStatus, toAmerican, toDecimal, type Leg } from "./slip";
 
 /** Shortest price allowed on a leg: heavier chalk adds hit chance but almost no payout. */
@@ -148,7 +148,8 @@ export function defaultBook(byBook: Record<string, Parlay[]>, picksByBook: Recor
 
 // ---------- ladder parlays: likely overs (NFL rushing / receiving, NBA points / rebounds / assists / threes / combos / steals / blocks) stacked to a modest price ----------
 /** The markets ladders are built from, for the league on screen. */
-export const ladderKinds = (): Kind[] => (getLeague() === "nba" ? ["pts", "reb", "ast", "threes", "pra", "pr", "pa", "stl", "blk"] : ["rush", "rec"]);
+export const ladderKinds = (): Kind[] => (getLeague() === "nba" ? ["pts", "reb", "ast", "threes", "pra", "pr", "pa", "stl", "blk"]
+  : getLeague() === "nhl" ? ["sog", "hpts", "hast"] : ["rush", "rec"]);
 const isLadderKind = (k: Kind) => ladderKinds().includes(k);
 export const LADDER_MIN_PROB = 0.6;
 /** Shortest price on a rung: heavier chalk can't help a parlay reach +100. */
@@ -263,7 +264,7 @@ function searchLadders(players: ParlayLeg[][], bands: Band[], valid: (legs: Parl
   });
 }
 
-const ladderBlurb = (legs: ParlayLeg[] = []) => `Likely ${getLeague() === "nba" ? "points, rebounds, assists and threes" : "rushing and receiving"} overs${legs.some((l) => l.kind === "ml") ? " and favorites' moneylines" : ""}, on alternate lines where needed, stacked to a modest price.`;
+const ladderBlurb = (legs: ParlayLeg[] = []) => `Likely ${({ nba: "points, rebounds, assists and threes", nhl: "shots on goal, points and assists", nfl: "rushing and receiving" })[getLeague()]} overs${legs.some((l) => l.kind === "ml") ? " and favorites' moneylines" : ""}, on alternate lines where needed, stacked to a modest price.`;
 
 /** Moneylines that can be a ladder rung at this book: likely winners at a price a ladder can use, with a betslip link (as every
  *  rung needs). Each is a "player" of its own with one rung, so a ladder takes at most one per team, and the opposing sides
@@ -337,7 +338,7 @@ export function buildThreesLadders(entries: LadderEntry[], book: string, existin
 }
 
 /** "2026_05_TB_DAL" -> "TB @ DAL" */
-export const gameLabel = (gameId: string) => { const [, , away, home] = gameId.split("_"); return `${away} @ ${home}`; };
+export const gameLabel = (gameId: string) => { const [away, home] = gameTeams(gameId); return `${away} @ ${home}`; };
 
 /**
  * One ladder per game that uses both teams: the likeliest +100 to +300 combination with at least one leg from each side.
@@ -367,7 +368,8 @@ export function buildBalancedLadders(entries: LadderEntry[], book: string, gameI
 
 // ---------- starter parlays: 4-6 longer-priced overs from the players with the biggest roles ----------
 /** The markets starter parlays are built from: the yardage and box-score markets with alternate lines. */
-export const starterKinds = (): Kind[] => (getLeague() === "nba" ? ["pts", "reb", "ast", "pra", "pr", "pa"] : ["rush", "rec", "rr", "pass"]);
+export const starterKinds = (): Kind[] => (getLeague() === "nba" ? ["pts", "reb", "ast", "pra", "pr", "pa"]
+  : getLeague() === "nhl" ? ["sog", "hpts", "hast"] : ["rush", "rec", "rr", "pass"]);
 /** Shortest price on a leg: these parlays are for payout, so heavy chalk is left to the ladders. */
 export const STARTER_MIN_ODDS = -200;
 /** Lowest chance a leg needs: a coin flip, so plus-money rungs can join. */

@@ -9,6 +9,7 @@ import Logo from "./Logo";
 import { openSignIn } from "./SignIn";
 import ThemeToggle from "./ThemeToggle";
 import Skeleton from "./Skeleton";
+import type { League } from "../league";
 
 const ODDS_TEXT: Record<string, string> = { none: "Model only", missing: "Model + missing odds", thin: "Model + thin top-up", all: "Model + all odds" };
 
@@ -77,7 +78,7 @@ export default function AdminPage({ embedded = false }: { embedded?: boolean }) 
 
   const d = state.data;
   // each league has its own sync, so an NFL recalibration and an NBA sync can run side by side
-  const busy = (league: "nfl" | "nba") => (league === "nba" ? d.job_nba : d.job)?.state === "running";
+  const busy = (league: League) => (league === "nba" ? d.job_nba : league === "nhl" ? d.job_nhl : d.job)?.state === "running";
   const c = d.credits;
   const confirmRun = (s: ScheduleSlot) => {
     const cost = s.odds_mode === "none" ? "It spends no Odds API credits." : "It fetches odds, which spends credits (never below the floor).";
@@ -89,6 +90,7 @@ export default function AdminPage({ embedded = false }: { embedded?: boolean }) 
 
       <RotateBanner league="NFL" k={c} />
       {d.credits_nba && <RotateBanner league="NBA" k={d.credits_nba} />}
+      {d.credits_nhl && <RotateBanner league="NHL" k={d.credits_nhl} />}
       {!d.auto_sync.enabled && (
         <div className="banner">Scheduled syncs are <b>off</b> on this server. Set <code>AUTO_SYNC=1</code> to turn them on (they're on by default on Railway).</div>
       )}
@@ -101,10 +103,12 @@ export default function AdminPage({ embedded = false }: { embedded?: boolean }) 
               <span className="mut">{d.auto_sync.next_label} · {localWhen(d.auto_sync.next_at)}</span></>
           ) : <div className="big">Off</div>}
         </div>
-        <JobCard label={d.job_nba ? "Now (NFL)" : "Now"} job={d.job} now={now} />
+        <JobCard label={d.job_nba || d.job_nhl ? "Now (NFL)" : "Now"} job={d.job} now={now} />
         {d.job_nba && <JobCard label="Now (NBA)" job={d.job_nba} now={now} />}
+        {d.job_nhl && <JobCard label="Now (NHL)" job={d.job_nhl} now={now} />}
         <CreditCard label="Odds API credits (NFL)" k={c} now={now} />
         {d.credits_nba && <CreditCard label="Odds API credits (NBA)" k={d.credits_nba} now={now} />}
+        {d.credits_nhl && <CreditCard label="Odds API credits (NHL)" k={d.credits_nhl} now={now} />}
         <div className="card admin-card">
           <span className="mut">Offshore books</span>
           <label className="admin-toggle">

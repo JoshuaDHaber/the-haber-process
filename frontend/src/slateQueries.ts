@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { slatePart, type Meta, type NbaMeta } from "./api";
+import { slatePart, type Meta, type NbaMeta } from "./api";   // NbaMeta: the NHL's shape too
 import { loadAuth } from "./auth";
 import type { League } from "./league";
 import { chosenGameBook } from "./prefs";
@@ -17,7 +17,7 @@ export function slateQueries<M extends Meta | NbaMeta>(league: League, book: str
   } as const;
 }
 
-/** A league's slate (["meta"]): the drawer and ladders read it from the cache, so both leagues keep it under this key. */
+/** A league's slate (["meta"]): the drawer and ladders read it from the cache, so every league keeps it under this key. */
 export const metaQuery = <M extends Meta | NbaMeta>(league: League) =>
   ({ queryKey: ["meta"], queryFn: () => slatePart<"meta", M>(league, "meta") }) as const;
 
@@ -31,9 +31,9 @@ export function prefetchSlate(client: QueryClient, league: League) {
   void client.prefetchQuery(q.injuries);
 }
 
-/** Get a league ready, so switching to it shows its games page at once: its code (the NBA side is its own chunk) and
+/** Get a league ready, so switching to it shows its games page at once: its code (the NBA and NHL side is its own chunk) and
  *  its games page's data, once the visitor's sportsbook is known (an account's saved book prices the board). */
 export function prefetchLeague(league: League) {
-  if (league === "nba") void import("./NbaApp").catch(() => {});
+  if (league !== "nfl") void import("./NbaApp").catch(() => {});
   void loadAuth().then(() => prefetchSlate(leagueClients[league], league));
 }

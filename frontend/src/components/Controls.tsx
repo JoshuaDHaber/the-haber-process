@@ -1,6 +1,6 @@
 import type { Filters, Game, Kind } from "../api";
 import { IconAdjustmentsHorizontal, IconX } from "@tabler/icons-react";
-import { isDouble, isYesNo, kickoff, playLabel, KIND_LABEL, MARKET_TABS, NBA_MARKET_TABS, pct, signedPct } from "../format";
+import { isDouble, isYesNo, kickoff, playLabel, KIND_LABEL, MARKET_TABS, NBA_MARKET_TABS, NHL_MARKET_TABS, pct, signedPct } from "../format";
 import { getLeague } from "../league";
 import { DEFAULT_FILTERS } from "../route";
 import { MarketIcon } from "./icons";
@@ -23,7 +23,7 @@ const marketName = (k: Kind | "all", picks: boolean, all?: string) => (k === "al
  *  whatever differs from the defaults repeated below as chips that clear it. */
 export default function Controls({ filters, onChange, games, showPickControls: picks, allMarkets }: Props) {
   const set = (patch: Partial<Filters>) => onChange({ ...filters, ...patch });
-  const nba = getLeague() === "nba";
+  const league = getLeague();
   const sideName = (s: Filters["side"]) => (s === "all" ? "Overs and unders" : isYesNo(filters.kind) ? playLabel(filters.kind as Kind, s, 0.5) : `${s}s`);
   const game = games.find((g) => g.game_id === filters.game);
   const finer = picks ? [filters.minEv !== DEFAULT_FILTERS.minEv, filters.marketWeight !== DEFAULT_FILTERS.marketWeight, filters.flagged].filter(Boolean).length : 0;
@@ -40,7 +40,7 @@ export default function Controls({ filters, onChange, games, showPickControls: p
     <section className="controls" aria-label="Filters">
       <div className="filter-bar">
         <Menu align="start" ariaLabel={`Market: ${marketName(filters.kind, picks, allMarkets)}`} label={<><MarketIcon k={filters.kind} />{marketName(filters.kind, picks, allMarkets)}</>}>
-          {(close) => (nba ? NBA_MARKET_TABS : MARKET_TABS).map((k) => typeof k === "object" ? (
+          {(close) => (league === "nba" ? NBA_MARKET_TABS : league === "nhl" ? NHL_MARKET_TABS : MARKET_TABS).map((k) => typeof k === "object" ? (
             <div key={k.label} className="menu-group">
               <div className="menu-group-h">{k.label}</div>
               {k.kinds.map((kk) => (
@@ -64,7 +64,7 @@ export default function Controls({ filters, onChange, games, showPickControls: p
         )}
         <Menu align="start" ariaLabel={`Game: ${game?.label ?? "all games"}`} label={game?.label ?? <>All games <span className="pill-count">{games.length}</span></>}>
           {(close) => <>
-            <MenuItem on={!game} onClick={() => { close(); set({ game: "all" }); }}>All games <span className="mut">{games.length} {nba ? "on the slate" : "this week"}</span></MenuItem>
+            <MenuItem on={!game} onClick={() => { close(); set({ game: "all" }); }}>All games <span className="mut">{games.length} {league !== "nfl" ? "on the slate" : "this week"}</span></MenuItem>
             {games.map((g) => (
               <MenuItem key={g.game_id} on={filters.game === g.game_id} onClick={() => { close(); set({ game: g.game_id }); }}>
                 {g.label} <span className="mut">{kickoff(g.gameday, g.gametime)}</span>
@@ -106,6 +106,12 @@ export default function Controls({ filters, onChange, games, showPickControls: p
           ))}
           {chips.length > 1 && <button className="link" onClick={() => onChange({ ...DEFAULT_FILTERS, book: filters.book })}>Clear all</button>}
         </div>
+      )}
+      {filters.kind === "ags" && (
+        <p className="td-note">
+          <b>Anytime goal:</b> the chance of one or more goals, from his goals projection and a curve fitted on past games. Books post a
+          single “Yes” price with a large margin, so the board leans at least 60% on the market's chance. Plays read Anytime goal / No goal.
+        </p>
       )}
       {filters.kind === "td" && (
         <p className="td-note">

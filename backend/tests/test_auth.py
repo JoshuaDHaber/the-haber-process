@@ -147,7 +147,8 @@ def test_favorites_per_league(sent):
     with remote() as c:
         assert c.put("/api/auth/favorites", json={"league": "nfl", "teams": ["KC"]}).status_code == 401
         sign_in(c, sent, "favs@example.com")
-        assert c.get("/api/auth/me").json()["user"]["favorites"] == {"nfl": {"teams": [], "players": []}, "nba": {"teams": [], "players": []}}
+        assert c.get("/api/auth/me").json()["user"]["favorites"] == {"nfl": {"teams": [], "players": []}, "nba": {"teams": [], "players": []},
+                                                                 "nhl": {"teams": [], "players": []}}
         mahomes = {"player_id": "00-0033873", "name": "Patrick Mahomes", "pos": "QB", "team": "KC", "headshot": None}
         c.put("/api/auth/favorites", json={"league": "nfl", "teams": ["kc", "DET", "KC"]})
         r = c.put("/api/auth/favorites", json={"league": "nfl", "players": [mahomes, mahomes]})

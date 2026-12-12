@@ -17,7 +17,7 @@ import { openSignIn } from "./SignIn";
 import Skeleton from "./Skeleton";
 import TagInput from "./TagInput";
 
-const LEAGUES: [BetFilters["league"], string][] = [[undefined, "All"], ["nfl", "NFL"], ["nba", "NBA"], ["oth", "Other"]];
+const LEAGUES: [BetFilters["league"], string][] = [[undefined, "All"], ["nfl", "NFL"], ["nba", "NBA"], ["nhl", "NHL"], ["oth", "Other"]];
 const PERIODS: [BetFilters["months"], string][] = [[1, "Last month"], [3, "Last 3 months"], [12, "Last 12 months"], [undefined, "All time"]];
 const STATUS_TEXT: Record<BetStatus, string> = { open: "Open", won: "Won", lost: "Lost", push: "Push", void: "Void" };
 // the site's one icon set (Tabler), as everywhere else, rather than text marks
@@ -448,7 +448,7 @@ export default function MyBets() {
           {settled.map((b) => <BetCard key={b.id} bet={b} {...cardProps(b)} />)}</>}
       </>}
       {adding && <AddBetSheet defaultLeague={siteLeague} sharedSlip={shared} onClose={() => { setAdding(false); setShared(undefined); }} />}
-      <p className="mut bets-note">NFL bets settle when the week's official stats come out, usually the Tuesday after the games; NBA bets the next
+      <p className="mut bets-note">NFL bets settle when the week's official stats come out, usually the Tuesday after the games; NBA and NHL bets the next
         morning. A player who didn't play is void, as the books settle it. If your book settled a bet differently, mark it from the bet's menu, including a parlay leg it voided though he played (injury protection).</p>
     </div>
   );

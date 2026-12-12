@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { boostPct, capOf, EARLY_WIN, leadOf, money, MAX_BOOST, MAX_EARLY_WIN, refundOf, type Promo, type PromoKind } from "../bets";
+import type { League } from "../league";
 
 const KINDS: [PromoKind, string][] = [["none", "None"], ["bonus", "Bonus bet"], ["boost", "Boost"], ["no_sweat", "No sweat"], ["early_win", "Early win"]];
 
@@ -8,8 +9,10 @@ const KINDS: [PromoKind, string][] = [["none", "None"], ["bonus", "Bonus bet"], 
  *  moneyline paid as a win once its team leads by enough). Used by every form that records a bet. */
 export default function PromoFields({ promo, onChange, stake, book, moneyline, compact = false }:
   { promo: Promo; onChange: (p: Promo) => void; stake: number; book?: string;
-    /** the bet is a single moneyline in this league: an early-win token can go on it (only then is it offered) */ moneyline?: "nfl" | "nba" | null;
+    /** the bet is a single moneyline in this league: an early-win token can go on it (only then is it offered) */ moneyline?: League | null;
     /** the bet card's edit form: no explanations */ compact?: boolean }) {
+  // only the leagues with early-win tokens (not hockey) offer one
+  if (moneyline && !EARLY_WIN[moneyline]) moneyline = null;
   const from = book ? `from ${book}` : "from the book";
   const boostBad = promo.kind === "boost" && promo.boost.trim() !== "" && boostPct(promo) == null;
   const refundBad = promo.kind === "no_sweat" && promo.refund.trim() !== "" && refundOf(promo, stake) == null;

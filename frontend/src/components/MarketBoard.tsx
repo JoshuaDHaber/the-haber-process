@@ -53,7 +53,7 @@ export default function MarketBoard({ league, onSelect, games }: { league: Leagu
     </div>
   ) : (
     <EmptyState icon={IconChartLine} title="No prop lines yet">
-      The market board reads the odds fetches already stored for this {league === "nba" ? "slate" : "week"}. It fills in after the next scheduled odds sync.
+      The market board reads the odds fetches already stored for this {league === "nfl" ? "week" : "slate"}. It fills in after the next scheduled odds sync.
     </EmptyState>
   );
   const steamN = d.moves.filter((m) => m.steam !== 0).length;

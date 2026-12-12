@@ -37,7 +37,7 @@ _kickoff_utc = market_fit.kickoff_utc
 def board_prices(session, sport: str, proj: pd.DataFrame, lines: pd.DataFrame, dists_: dict) -> pd.DataFrame:
     """The board as a visitor sees it by default: fitted market weights and book weights."""
     return build_picks(proj, lines, MARKET_WEIGHT, dists=dists_, book_weights=market_fit.book_weights(session, sport),
-                       fitted=market_fit.market_weights(session, sport), max_ev=MAX_EV if sport == "nba" else None)
+                       fitted=market_fit.market_weights(session, sport), max_ev=MAX_EV if sport in ("nba", "nhl") else None)
 
 
 def log_row(row, p, now: datetime) -> None:

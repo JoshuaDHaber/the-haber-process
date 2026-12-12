@@ -74,7 +74,7 @@ export default function TrackBetSheet({ book, legs, stake: slipStake, promo: sli
         <button type="button" className={!asParlay ? "on" : ""} aria-pressed={!asParlay} onClick={() => setAsParlay(false)}>{legs.length} singles</button>
       </div>
     )}
-    {mixed && <p className="mut">These legs are from both leagues, so they're tracked as singles.</p>}
+    {mixed && <p className="mut">These legs are from more than one league, so they're tracked as singles.</p>}
     <ul className="track-legs">
       {legs.map((l) => (
         <li key={l.id}>

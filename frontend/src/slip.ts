@@ -1,6 +1,7 @@
 import type { Kind, Ladder } from "./api";
 import { parlayProb, type CorrTable } from "./copula";
 import { namesItself, KIND_LABEL, americanOdds, playLabel } from "./format";
+import { getLeague, leagueOfGame, type League } from "./league";
 
 export interface Leg {
   id: string;
@@ -24,15 +25,22 @@ export function parlay(legs: Leg[], stake: number) {
 
 export const toWin = (odds: number, stake: number) => stake * (toDecimal(odds) - 1);
 
+/** Each book's page for a league, where it has one: DraftKings, FanDuel, Bovada and BetOnline link straight to it. */
+const LEAGUE_SITES: Record<string, Record<League, string>> = {
+  DraftKings: { nfl: "https://sportsbook.draftkings.com/leagues/football/nfl", nba: "https://sportsbook.draftkings.com/leagues/basketball/nba",
+    nhl: "https://sportsbook.draftkings.com/leagues/hockey/nhl" },
+  FanDuel: { nfl: "https://sportsbook.fanduel.com/navigation/nfl", nba: "https://sportsbook.fanduel.com/navigation/nba",
+    nhl: "https://sportsbook.fanduel.com/navigation/nhl" },
+  Bovada: { nfl: "https://www.bovada.lv/sports/football/nfl", nba: "https://www.bovada.lv/sports/basketball/nba",
+    nhl: "https://www.bovada.lv/sports/hockey/nhl" },
+  "BetOnline.ag": { nfl: "https://www.betonline.ag/sportsbook/football/nfl", nba: "https://www.betonline.ag/sportsbook/basketball/nba",
+    nhl: "https://www.betonline.ag/sportsbook/hockey/nhl" },
+};
 /** Sportsbook front pages, used only when the Odds API gave no direct link for a quote. */
 const BOOK_SITES: Record<string, string> = {
-  DraftKings: "https://sportsbook.draftkings.com/leagues/football/nfl",
-  FanDuel: "https://sportsbook.fanduel.com/navigation/nfl",
   BetMGM: "https://sports.betmgm.com",
   "Caesars": "https://sportsbook.caesars.com",
   BetRivers: "https://www.betrivers.com",
-  Bovada: "https://www.bovada.lv/sports/football/nfl",
-  "BetOnline.ag": "https://www.betonline.ag/sportsbook/football/nfl",
   "ESPN BET": "https://espnbet.com",
   Fanatics: "https://sportsbook.fanatics.com",
 };
@@ -51,13 +59,13 @@ export function isBookUrl(url: string): boolean {
 }
 const resolved = (url: string | null) => (url && !url.includes("{") && isBookUrl(url) ? url : null);
 
-/** Best link for a leg: its own betslip link, else the game page at that book, else the book's NFL page. */
-export function legLink(l: Pick<Leg, "link" | "eventLink" | "book">, state: string): string | null {
+/** Best link for a leg: its own betslip link, else the game page at that book, else the book's page for the leg's league. */
+export function legLink(l: Pick<Leg, "link" | "eventLink" | "book"> & { gameId?: string }, state: string): string | null {
   const st = state.trim();
   const needsState = (u: string | null) => !!u && /\{state\}/.test(u) && !st;
   const direct = l.link && !needsState(l.link) ? resolved(fill(l.link, st)) : null;
   const event = l.eventLink && !needsState(l.eventLink) ? resolved(fill(l.eventLink, st)) : null;
-  return direct ?? event ?? BOOK_SITES[l.book] ?? null;
+  return direct ?? event ?? LEAGUE_SITES[l.book]?.[l.gameId ? leagueOfGame(l.gameId) : getLeague()] ?? BOOK_SITES[l.book] ?? null;
 }
 
 export function groupByBook(legs: Leg[]): [string, Leg[]][] {

@@ -1,6 +1,7 @@
 import { IconFilterOff } from "@tabler/icons-react";
 import { useState } from "react";
 import type { Filters, GameWeather, Projection } from "../api";
+import type { League } from "../league";
 import { isYesNo, KIND_LABEL, effText, fmtProj, fmtSd, matchup, signed } from "../format";
 import { useIncremental } from "../useIncremental";
 import { filtersNarrowed } from "../route";
@@ -16,8 +17,11 @@ export const THIN_TITLE = "Only a game or two of history (a rookie, or back from
 
 /** filters: the board's, so an empty board can point at the ones hiding rows (a game page has none).
  *  limit: show only the top rows in the current sort, with a "Show all" button (a game page; the boards scroll on instead). */
-export default function ProjectionsTable({ rows, onSelect, weather = {}, nba = false, filters, busy = false, limit }: { rows: Projection[]; onSelect: (p: Projection) => void; busy?: boolean;
-  weather?: Record<string, GameWeather | null | undefined>; nba?: boolean; filters?: Filters; limit?: number }) {
+export default function ProjectionsTable({ rows, onSelect, weather = {}, league = "nfl", filters, busy = false, limit }: { rows: Projection[]; onSelect: (p: Projection) => void; busy?: boolean;
+  weather?: Record<string, GameWeather | null | undefined>; league?: League; filters?: Filters; limit?: number }) {
+  const nba = league === "nba", nhl = league === "nhl";
+  // hockey has no point spread worth showing (the puck line is always 1.5)
+  const sortOpts: [string, string][] = [["mu", "Proj"], ["vol", nhl ? "TOI" : nba ? "Minutes" : "Volume"], ["eff", nhl ? "Per 60" : nba ? "Per 36" : "Efficiency"], ...(nhl ? [] : [["spread", "Spread"] as [string, string]]), ["name", "Name"]];
   const { sorted, toggle, arrow, sortOf } = useSort(rows, "mu");
   const [showAll, setShowAll] = useState(false);
   const capped = limit !== undefined && !showAll && sorted.length > limit;
@@ -35,14 +39,14 @@ export default function ProjectionsTable({ rows, onSelect, weather = {}, nba = f
   );
   return (
     <div className="board">
-    <SortBar toggle={toggle} arrow={arrow} options={[["mu", "Proj"], ["vol", "Volume"], ["eff", "Efficiency"], ["spread", "Spread"], ["name", "Name"]]} />
+    <SortBar toggle={toggle} arrow={arrow} options={sortOpts} />
     <div className={`card scroll cards${busy ? " refreshing" : ""}`} aria-busy={busy}>
       <table className="t-proj">
         <thead>
           <tr>
             {th("name", "Player")}<th scope="col">Market</th><th scope="col">Game</th>
-            {th("mu", "Proj")}{th("sd", "SD")}{nba ? th("vol", "Minutes", "Projected minutes") : th("vol", "Volume", "Projected carries / targets / attempts; for longest reception, expected catches")}
-            {nba ? th("eff", "Per 36", "Per 36 minutes, after the opponent adjustment") : th("eff", "Yds/att · E[TD]", "Yards per carry/target/attempt; for receptions, catch rate; for passing TDs, TDs per attempt; for longest reception, yards per catch; for anytime TD, expected touchdowns")}{th("spread", "Spread", "Team spread (positive = favorite)")}<th scope="col">Last 5</th>
+            {th("mu", "Proj")}{th("sd", "SD")}{nhl ? th("vol", "TOI", "Projected time on ice, in minutes") : nba ? th("vol", "Minutes", "Projected minutes") : th("vol", "Volume", "Projected carries / targets / attempts; for longest reception, expected catches")}
+            {nhl ? th("eff", "Per 60 · xG", "Per 60 minutes on ice, after the opponent adjustment; for anytime goal, expected goals") : nba ? th("eff", "Per 36", "Per 36 minutes, after the opponent adjustment") : th("eff", "Yds/att · E[TD]", "Yards per carry/target/attempt; for receptions, catch rate; for passing TDs, TDs per attempt; for longest reception, yards per catch; for anytime TD, expected touchdowns")}{!nhl && th("spread", "Spread", "Team spread (positive = favorite)")}<th scope="col">Last 5</th>
           </tr>
         </thead>
         <tbody>
@@ -60,9 +64,9 @@ export default function ProjectionsTable({ rows, onSelect, weather = {}, nba = f
                 <MatchupGrade kind={p.kind} pos={p.pos} opp={p.opp} rank={p.dvp_rank} n={p.dvp_n} factor={p.dvp} slot={p.dvp_slot} /></span></td>
               <td data-label="Proj"><b>{fmtProj(p.kind, p.mu)}</b></td>
               <td data-label="SD">{isYesNo(p.kind) ? "–" : fmtSd(p.kind, p.sd)}</td>
-              <td data-label={nba ? "Minutes" : "Volume"}>{p.vol.toFixed(1)}</td>
-              <td data-label={nba ? "Per 36" : "Yds/att · E[TD]"}>{isYesNo(p.kind) ? (nba ? "–" : p.eff.toFixed(2)) : effText(p.kind, p.eff)[1]}</td>
-              <td data-label="Spread">{signed(p.spread)}</td>
+              <td data-label={nhl ? "TOI" : nba ? "Minutes" : "Volume"}>{p.vol.toFixed(1)}</td>
+              <td data-label={nhl ? "Per 60 · xG" : nba ? "Per 36" : "Yds/att · E[TD]"}>{isYesNo(p.kind) ? (nba ? "–" : p.eff.toFixed(2)) : effText(p.kind, p.eff)[1]}</td>
+              {!nhl && <td data-label="Spread">{signed(p.spread)}</td>}
               <td data-label="Last 5"><Spark values={p.last5} /></td>
             </tr>
           ))}

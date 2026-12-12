@@ -27,8 +27,8 @@ import { playKey } from "../priceMemory";
 const MIN_TEAM_STREAK = 3;
 
 /** How far back to look: an NFL season is short, so its windows are too. */
-const WINDOWS = { nfl: [3, 5, 8], nba: [5, 10, 15] } as const;
-const DEFAULT_WINDOW = { nfl: 5, nba: 10 } as const;
+const WINDOWS = { nfl: [3, 5, 8], nba: [5, 10, 15], nhl: [5, 10, 15] } as const;
+const DEFAULT_WINDOW = { nfl: 5, nba: 10, nhl: 10 } as const;
 
 /** "Over 6 straight", "4 of 5": a row's run in words. */
 export function runText(r: HotPick) {

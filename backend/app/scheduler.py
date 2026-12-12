@@ -1,7 +1,7 @@
 """Sync jobs and the weekly schedule that runs them, so nobody has to press a button.
 
 One job per league runs at a time (model run and/or odds fetch), whether the schedule or the admin page started it,
-so an NFL recalibration and the NBA morning sync can run side by side. Every job is logged as a SyncRun. Odds fetches stop before a key drops under config.ODDS_CREDIT_FLOOR credits, switching to the spare key first.
+so an NFL recalibration, the NBA morning sync and the NHL's can run side by side. Every job is logged as a SyncRun. Odds fetches stop before a key drops under config.ODDS_CREDIT_FLOOR credits, switching to the spare key first.
 The schedule runs in a background thread of the web process: fine on a single always-on instance (Railway Hobby). The
 job's work runs in a child process (config.SYNC_SUBPROCESS), so its memory goes back to the OS when it finishes.
 """
@@ -17,10 +17,12 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 
 from . import config, grading, pipeline
-from .db import NbaRun, Run, SessionLocal, SyncRun
+from .db import NbaRun, NhlRun, Run, SessionLocal, SyncRun
 from .engine import odds as odds_api
 from .nba import grading as nba_grading
 from .nba import pipeline as nba_pipeline
+from .nhl import grading as nhl_grading
+from .nhl import pipeline as nhl_pipeline
 
 ET = ZoneInfo("America/New_York")
 CATCH_UP = timedelta(hours=3)   # a slot missed by less than this (a redeploy at the wrong moment) runs on startup
@@ -38,7 +40,7 @@ class Slot:
     odds: str               # none | missing | thin | all
     full: bool = False      # refit the calibration
     why: str = ""
-    league: str = "nfl"     # nfl | nba
+    league: str = "nfl"     # nfl | nba | nhl
     dates: tuple[date, ...] = ()   # a one-off slot: runs on these Eastern dates only (days is ignored), then never again
 
 
@@ -66,6 +68,13 @@ SLOTS = [
          why="NBA model run, moneylines, and props for today's games that had none in the morning"),
     Slot("nba-pregame", "NBA pregame", EVERY_DAY, 18, 0, "all", league="nba",
          why="NBA model run with the late injury news, and a fresh pull of tonight's props and moneylines (4 per game)"),
+    # NHL (its own key, ODDS_API_KEY_NHL): most games start at 7 PM ET or later, some at 1 PM on weekends
+    Slot("nhl-morning", "NHL morning", EVERY_DAY, 10, 30, "missing", league="nhl",
+         why="NHL model run after last night's box scores, moneylines (1 credit), props already posted for today (4 per game, plus up to 3 for alternate lines the first time)"),
+    Slot("nhl-afternoon", "NHL afternoon", EVERY_DAY, 14, 30, "missing", league="nhl",
+         why="NHL model run, moneylines, and props for today's games that had none in the morning"),
+    Slot("nhl-pregame", "NHL pregame", EVERY_DAY, 17, 30, "all", league="nhl",
+         why="NHL model run with the morning-skate news, and a fresh pull of tonight's props and moneylines (4 per game)"),
     # One-off game days the weekly slots miss (a game with no 'today' pull before kickoff). They stop firing after their
     # date, so they can stay here until someone tidies up; their past runs keep their labels in the log.
     Slot("w12-wed-lines", "Wednesday night lines (Week 12)", (), 16, 0, "today", dates=(date(2026, 11, 25),),
@@ -122,7 +131,10 @@ def describe(slot: Slot) -> str:
 # ---------- the jobs: one per league ----------
 # Each league's job runs in its own child process, so they don't share memory, and each spends its own Odds API key.
 # Two jobs of one league never overlap: both would write that league's runs and odds.
-LEAGUES = ("nfl", "nba")
+LEAGUES = ("nfl", "nba", "nhl")
+RUNS = {"nfl": Run, "nba": NbaRun, "nhl": NhlRun}
+PIPELINES = {"nba": nba_pipeline, "nhl": nhl_pipeline}
+GRADING = {"nfl": grading, "nba": nba_grading, "nhl": nhl_grading}
 
 
 def _idle() -> dict:
@@ -150,8 +162,8 @@ def claim(league: str = "nfl") -> bool:
 def run(odds_mode: str, full: bool = False, slot: str = "manual", trigger: str = "manual",
         scheduled_for: Optional[datetime] = None, league: str = "nfl") -> None:
     """Run a job claimed for its league: the model (unless this host only fetches odds), then odds. Logs it as a SyncRun."""
-    nba, job = league == "nba", _jobs[league]
-    run_model = nba or config.PROJECTIONS_ON_SERVER()   # the NBA model is small enough for any host
+    job = _jobs[league]
+    run_model = league != "nfl" or config.PROJECTIONS_ON_SERVER()   # the NBA and NHL models are small enough for any host
     steps = int(run_model) + int(odds_mode != "none")
     job.update(steps=steps, step=0, stage=None, detail=None, progress=None)
     with SessionLocal() as s:
@@ -168,7 +180,7 @@ def run(odds_mode: str, full: bool = False, slot: str = "manual", trigger: str =
 
     res, status, parts, error = {}, "error", [], None
     try:
-        args = (odds_mode, full, nba, run_model, steps)
+        args = (odds_mode, full, league, run_model, steps)
         res, parts, status, error = _in_child(args, log, job=job) if config.SYNC_SUBPROCESS() else _work(*args, job.update, log)
     except Exception as e:  # the child couldn't even start
         error = odds_api.redact(f"{type(e).__name__}: {e}")
@@ -178,9 +190,10 @@ def run(odds_mode: str, full: bool = False, slot: str = "manual", trigger: str =
         try:
             with SessionLocal() as s:
                 rec = s.get(SyncRun, rec_id)
-                latest = s.scalars(select(NbaRun if nba else Run).order_by((NbaRun if nba else Run).id.desc()).limit(1)).first()
+                run_t = RUNS[league]
+                latest = s.scalars(select(run_t).order_by(run_t.id.desc()).limit(1)).first()
                 rec.finished_at, rec.status, rec.error = datetime.utcnow(), status, error
-                rec.season, rec.week = (latest.season, None if nba else latest.week) if latest else (None, None)
+                rec.season, rec.week = (latest.season, latest.week if league == "nfl" else None) if latest else (None, None)
                 rec.games_fetched = int(res.get("fetched", 0))
                 rec.credits_before, rec.credits_after = res.get("credits_before"), res.get("credits_after")
                 rec.summary = (" · ".join(p for p in parts if p) or (error or ""))[:500]
@@ -196,16 +209,20 @@ def run(odds_mode: str, full: bool = False, slot: str = "manual", trigger: str =
         after_job()
 
 
-def _work(odds_mode: str, full: bool, nba: bool, run_model: bool, steps: int, update: Callable, log: Callable):
-    """The job itself: the model, then odds, then the grading snapshot. Returns (odds result, summary parts, status, error)."""
+def _work(odds_mode: str, full: bool, league, run_model: bool, steps: int, update: Callable, log: Callable):
+    """The job itself: the model, then odds, then the grading snapshot. Returns (odds result, summary parts, status, error).
+    league: "nfl", "nba" or "nhl" (True / False: the NBA / the NFL, as older callers pass it)."""
+    league = {True: "nba", False: "nfl"}.get(league, league) if isinstance(league, bool) else league
+    daily = PIPELINES.get(league)
     def odds_progress(done: int, total: int):
         update(progress=(done / total) if total else 1.0, detail=f"game {min(done + 1, total)} of {total}")
 
     res, status, parts, error = {}, "ok", [], None
     try:
-        if nba:
-            update(step=1, stage="Running the NBA model", progress=None)
-            parts.append("NBA model run" if nba_pipeline.run_projections(log=log) else "No NBA games coming up")
+        if daily:
+            name = league.upper()
+            update(step=1, stage=f"Running the {name} model", progress=None)
+            parts.append(f"{name} model run" if daily.run_projections(log=log) else f"No {name} games coming up")
         elif run_model:
             update(step=1, stage="Running the model" + (" (full recalibration)" if full else ""), progress=None)
             pipeline.run_projections(log=log, full=full)
@@ -214,12 +231,12 @@ def _work(odds_mode: str, full: bool, nba: bool, run_model: bool, steps: int, up
             log("Projections run off-server on this host; fetching odds only")
         if odds_mode != "none":
             update(step=steps, stage="Fetching odds", detail=None, progress=0.0)
-            refresh = nba_pipeline.refresh_odds if nba else pipeline.refresh_odds
+            refresh = daily.refresh_odds if daily else pipeline.refresh_odds
             res = refresh(odds_mode, log=log, progress=odds_progress, credit_floor=config.ODDS_CREDIT_FLOOR()) or {}
             parts.append(_odds_summary(res))
             if res.get("skipped_for_credits") or res.get("failed"):
                 status = "partial"
-        _snapshot(log, nba)
+        _snapshot(log, league)
     except Exception as e:  # surfaced to the UI and the run log
         status, error = "error", odds_api.redact(f"{type(e).__name__}: {e}")
         log(traceback.format_exc(limit=3))
@@ -265,13 +282,14 @@ def _in_child(args: tuple, log: Callable, target: Callable = _child, job: Option
     return {}, [], "error", error
 
 
-def _snapshot(log, nba: bool = False) -> None:
-    """Log the board for games still to kick off (app/grading.py, app/nba/grading.py). Never fails the sync."""
+def _snapshot(log, league="nfl") -> None:
+    """Log the board for games still to kick off (app/grading.py, app/nba/grading.py, app/nhl/grading.py). Never fails the sync."""
+    league = {True: "nba", False: "nfl"}.get(league, league) if isinstance(league, bool) else league
     try:
         with SessionLocal() as s:
-            n = (nba_grading if nba else grading).snapshot_board(s)
+            n = GRADING[league].snapshot_board(s)
         if n:
-            log(f"Logged {n} {'NBA ' if nba else ''}picks for grading")
+            log(f"Logged {n} {'' if league == 'nfl' else league.upper() + ' '}picks for grading")
     except Exception as e:   # noqa: BLE001
         log(f"  couldn't log picks for grading ({type(e).__name__}: {e})")
 

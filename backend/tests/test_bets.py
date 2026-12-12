@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 import pandas as pd
 from sqlalchemy import delete
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
@@ -523,6 +524,9 @@ def test_an_early_win_moneyline_wins_once_its_team_led_by_enough(sent):
         assert prop.status_code == 422 and "single moneyline" in prop.json()["detail"]
         two = c.post("/api/me/bets", json={"book": "FanDuel", "kind": "single", "stake": 10, "early_win": 10, "boost": 25, "legs": [ml]})
         assert two.status_code == 422 and "one promo" in two.json()["detail"]
+        hockey = Bet(kind="single", early_win=2, legs=[BetLeg(kind="ml", game_id="nhl_2099_20991101_BOS_NYR")])
+        with pytest.raises(HTTPException, match="NFL and NBA"):
+            bets.check_early_win(hockey)
         assert c.post("/api/me/bets", json={"book": "FanDuel", "kind": "single", "stake": 10, "early_win": 99, "legs": [ml]}).status_code == 422
         assert c.patch(f"/api/me/bets/{b['id']}", json={"early_win": 0}).json()["early_win"] is None
 

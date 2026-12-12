@@ -1,8 +1,8 @@
 import type { Kind } from "../api";
-import { KIND_LABEL, isYesNo } from "../format";
+import { KIND_LABEL, isNhl, isYesNo } from "../format";
 
 const GRADES = "ABCDF";
-const GROUP: Record<string, string> = { G: "guards", F: "forwards", C: "centers", QB: "quarterbacks", RB: "running backs", FB: "running backs", WR: "wide receivers", TE: "tight ends" };
+const GROUP: Record<string, string> = { G: "guards", F: "forwards", C: "centers", QB: "quarterbacks", RB: "running backs", FB: "running backs", WR: "wide receivers", TE: "tight ends", D: "defensemen" };
 
 /** A for the softest fifth of the league's defenses against this position (as engine/dvp.py grades it), F for the toughest. */
 export const matchupGrade = (rank: number, n: number) => GRADES[Math.min(Math.floor(((rank - 1) * GRADES.length) / Math.max(n, 1)), GRADES.length - 1)];
@@ -14,7 +14,8 @@ export const slotGroup = (pos: string, slot?: string | null) => (slot && /\d$/.t
 
 /** What a grade means, in words, for its tooltip and the drawer. */
 export function matchupText(kind: Kind, pos: string, opp: string, rank: number, n: number, factor?: number | null, slot?: string | null) {
-  const group = slotGroup(pos, slot);
+  // hockey grades forwards (C, LW, RW) and defensemen as two groups; "C" is not the NBA's centers there
+  const group = isNhl(kind) ? (pos.toUpperCase().startsWith("D") ? "defensemen" : "forwards") : slotGroup(pos, slot);
   const where = rank <= n / 2 ? `${ordinal(rank)}-softest` : `${ordinal(n + 1 - rank)}-toughest`;
   const stat = KIND_LABEL[kind].toLowerCase();
   const off = factor != null ? Math.round((factor - 1) * 100) : null;

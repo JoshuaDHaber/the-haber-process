@@ -3,7 +3,7 @@ import { sharedClient } from "../queryClients";
 import { useMemo, useState } from "react";
 import { api, type Kind, type LadderRow, type QuoteSide } from "../api";
 import { useBetSlip } from "../BetSlipContext";
-import { KIND_LABEL, isDouble, isYesNo, americanOdds, fmtProj, isNba, pct, playLabel, signedPct, timeAgo, unit } from "../format";
+import { KIND_LABEL, isDouble, isYesNo, americanOdds, fmtProj, isNba, isNhl, pct, playLabel, signedPct, timeAgo, unit } from "../format";
 import { legId, type Leg } from "../slip";
 import { BookName } from "./BookBadge";
 import Info from "./Info";
@@ -127,7 +127,7 @@ export default function LineLadder({ ctx, kind, mu, book, onBookChange, marketWe
           <details className="mut ladder-note">
             <summary>How these are priced</summary>
             {isDouble(kind) ? `Model chance of a ${KIND_LABEL[kind].toLowerCase()} ${(mu * 100).toFixed(0)}%. Win probability and EV here use the model alone (no market blend).`
-              : isTd ? `Model chance ${kind === "ftd" ? "of the game's first TD" : "of a TD"} ${(mu * 100).toFixed(0)}%. Win probability and EV lean at least 60% on the market's chance, since the model is a weak signal here.`
+              : isTd ? `Model chance ${kind === "ftd" ? "of the game's first TD" : kind === "ags" ? "of a goal" : "of a TD"} ${(mu * 100).toFixed(0)}%. Win probability and EV lean at least 60% on the market's chance, since the model is a weak signal here.`
               : ladder.data.curve && ladder.data.w != null
                 ? <>Win probability and EV blend the model (projection {fmtProj(kind, mu)} {unit(kind)}) with the market curve <Info term="curve" /> read off {ladder.data.curve.n_lines} lines across books
                   (market median {fmtProj(kind, ladder.data.curve.median)}), {pct(ladder.data.w, 0)} market.</>
@@ -139,7 +139,7 @@ export default function LineLadder({ ctx, kind, mu, book, onBookChange, marketWe
               <thead><tr><th>{isTd ? "Market" : "Line"}</th>{showOver && <th>{isTd ? "Yes" : "Over"}</th>}{showUnder && <th>{isTd ? "No" : "Under"}</th>}</tr></thead>
               <tbody>
                 {shown.map((r) => (
-                  <tr key={r.key} className={!isTd && Math.abs(r.line - mu) < (isNba(kind) ? 1.5 : 5) ? "near" : ""}>
+                  <tr key={r.key} className={!isTd && Math.abs(r.line - mu) < (isNhl(kind) ? 0.75 : isNba(kind) ? 1.5 : 5) ? "near" : ""}>
                     <td><b>{isTd ? KIND_LABEL[kind] : r.line}</b>{r.alt && <span className="alt">alt</span>}</td>
                     {showOver && cell(r.over)}{showUnder && cell(r.under)}
                   </tr>

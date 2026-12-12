@@ -1,5 +1,5 @@
 """Tracked bets: a signed-in visitor records the bets they placed at a sportsbook, and each model run settles them from the
-box scores, the same way it grades the board (app/grading.py, app/nba/grading.py). Private to their owner.
+box scores, the same way it grades the board (app/grading.py, app/nba/grading.py, app/nhl/grading.py). Private to their owner.
 
 Phase 1 of docs/bet-tracker-plan.md: player props the site prices (main and alternate lines), singles and parlays, in
 dollars, tracked only before the first game starts.
@@ -14,13 +14,17 @@ from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from . import auth, config, grading
-from .db import Bet, BetLeg, NbaProjection, NbaRun, Projection, Run, User
+from .db import Bet, BetLeg, NbaProjection, NbaRun, NhlProjection, NhlRun, Projection, Run, User
 from .market_fit import kickoff_utc
 from .schemas import BetIn, BetLegOut, BetOut, BetPatch, LegPatch, BetPlayer, BetsOut, BetSummary
 
 router = APIRouter(prefix="/api/me", tags=["bets"])
 
 NBA_KINDS = {"pts", "reb", "ast", "threes", "pra", "pr", "pa", "stl", "blk", "dd", "tpl"}
+NHL_KINDS = {"sog", "hpts", "hast", "ags"}
+# each league's latest run and its projections
+RUN_TABLES = {"nfl": (Run, Projection), "nba": (NbaRun, NbaProjection), "nhl": (NhlRun, NhlProjection)}
+LEAGUES = ("nfl", "nba", "nhl")
 MAX_LEGS = 25   # FanDuel and DraftKings take up to 25 legs
 MAX_STAKE = 100_000
 # a bet the bettor forgot to record can still be added this many days after its first game starts; it's marked late
@@ -36,14 +40,21 @@ NO_ODDS = 0
 CUSTOM = "custom"   # a custom bet's one leg: the site can't grade it, so the bettor settles it
 ML = "ml"           # a team's moneyline: player_id is the team, graded from the final score
 NBA_GAME_ID = re.compile(r"^\d{4}_\d{8}_")   # NBA game ids carry the date ("2026_20261104_BOS_NYK"), NFL ones the week
+NHL_GAME_ID = re.compile(r"^nhl_")             # NHL ids are the NBA's shape behind "nhl_" ("nhl_2027_20261212_PIT_TB")
 
 
 def league_of(kind: str, game_id: str = "") -> Optional[str]:
-    """The two leagues' player markets don't overlap, so a leg's market says which league it's from; a moneyline is in
-    both, so its game id says. A custom bet's leg has none: nothing grades it or prices its close."""
+    """The leagues' player markets don't overlap, so a leg's market says which league it's from; a moneyline is in
+    all of them, so its game id says. A custom bet's leg has none: nothing grades it or prices its close."""
     if kind == ML:
-        return "nba" if NBA_GAME_ID.match(game_id or "") else "nfl"
-    return None if kind == CUSTOM else "nba" if kind in NBA_KINDS else "nfl"
+        return "nhl" if NHL_GAME_ID.match(game_id or "") else "nba" if NBA_GAME_ID.match(game_id or "") else "nfl"
+    return None if kind == CUSTOM else "nba" if kind in NBA_KINDS else "nhl" if kind in NHL_KINDS else "nfl"
+
+
+def split_game(game_id: str) -> tuple[str, str]:
+    """(away, home) from an NBA or NHL game id."""
+    parts = game_id.split("_")
+    return parts[-2], parts[-1]
 
 
 def to_decimal(american: int) -> float:
@@ -131,9 +142,11 @@ def set_promo(bet: Bet, bonus: Optional[bool], boost: Optional[int], no_sweat: O
 
 
 def check_early_win(bet: Bet) -> None:
-    """An early-win token pays a moneyline once its team leads by enough: it only goes on a single moneyline."""
+    """An early-win token pays a moneyline once its team leads by enough: it only goes on a single NFL or NBA moneyline."""
     if bet.early_win and not (bet.kind == "single" and len(bet.legs) == 1 and bet.legs[0].kind == ML):
         raise HTTPException(422, "An early win only goes on a single moneyline bet")
+    if bet.early_win and league_of(ML, bet.legs[0].game_id) == "nhl":
+        raise HTTPException(422, "Early-win promos are for NFL and NBA moneylines")
 
 
 def _early(leg: BetLeg, result: Optional[str], lead: Optional[float]) -> Optional[str]:
@@ -193,11 +206,11 @@ def fill_dropped_prices(session, bet: Bet) -> None:
     the bettor then enters what the book paid (BetPatch.payout)."""
     if len(bet.legs) < 2:
         return
-    from .db import AltLine, NbaAltLine, NbaOddsLine, OddsLine
+    from .db import AltLine, NbaAltLine, NbaOddsLine, NhlAltLine, NhlOddsLine, OddsLine
     for leg in bet.legs:
         if leg.result not in ("push", "void") or leg.odds != NO_ODDS or leg.kind in (CUSTOM, ML):
             continue
-        tables = (NbaOddsLine, NbaAltLine) if league_of(leg.kind, leg.game_id) == "nba" else (OddsLine, AltLine)
+        tables = {"nba": (NbaOddsLine, NbaAltLine), "nhl": (NhlOddsLine, NhlAltLine)}.get(league_of(leg.kind, leg.game_id), (OddsLine, AltLine))
         best = None
         for model in tables:
             row = session.scalars(select(model).where(func.lower(model.book) == bet.book.lower(), model.player == leg.name,
@@ -284,17 +297,35 @@ def grade_nba(session, logs: pd.DataFrame, today: date, fetch: Optional[Callable
     outright is settled by its team's largest lead (ESPN: lead_of(event id) -> (home, away)). A player missing from his
     game's logs is void straight away when the game's final box score (box_of(event id) -> who played) leaves him out,
     rather than after the wait. Settles their bets; returns how many legs were graded."""
-    from .nba import espn, model
-    from .nba.grading import STALE_AFTER_DAYS, VOID_AFTER_DAYS
+    return _grade_daily(session, logs, today, "nba", fetch, now, lead_of, box_of)
+
+
+def grade_nhl(session, logs: pd.DataFrame, today: date, fetch: Optional[Callable] = None, now: Optional[datetime] = None,
+              box_of: Optional[Callable] = None) -> int:
+    """grade_nba for open NHL legs, against the NHL's ESPN game logs (no early-win tokens in hockey)."""
+    return _grade_daily(session, logs, today, "nhl", fetch, now, None, box_of)
+
+
+def _grade_daily(session, logs: pd.DataFrame, today: date, league: str, fetch: Optional[Callable], now: Optional[datetime],
+                 lead_of: Optional[Callable], box_of: Optional[Callable]) -> int:
+    """The NBA's and NHL's leg grading (grade_nba): both leagues' logs are ESPN's, one row per player-game."""
+    if league == "nhl":
+        from .nhl import espn, model
+        from .nhl.grading import STALE_AFTER_DAYS, VOID_AFTER_DAYS
+        played_col = "toi"
+    else:
+        from .nba import espn, model
+        from .nba.grading import STALE_AFTER_DAYS, VOID_AFTER_DAYS
+        played_col = "min"
     fetch = fetch or espn.gamelogs
     now = now or datetime.utcnow()
     todo = [leg for leg in session.scalars(select(BetLeg).where(BetLeg.result.is_(None), BetLeg.gameday < today.isoformat()))
-            if league_of(leg.kind, leg.game_id) == "nba"]
+            if league_of(leg.kind, leg.game_id) == league]
     if not todo:
         return 0
     missing = sorted({leg.player_id for leg in todo if leg.kind != ML} - set(logs.player_id))
     if missing:
-        seasons = sorted({int(leg.gameday[:4]) + (int(leg.gameday[5:7]) >= 9) for leg in todo})   # an NBA season ends in its spring
+        seasons = sorted({int(leg.gameday[:4]) + (int(leg.gameday[5:7]) >= 9) for leg in todo})   # a season ends in its spring
         extra = fetch(missing, seasons, max(seasons), log=lambda _: None)
         logs = pd.concat([logs, extra], ignore_index=True) if not extra.empty else logs
     have = set(zip(logs.date, logs.team))
@@ -307,7 +338,7 @@ def grade_nba(session, logs: pd.DataFrame, today: date, fetch: Optional[Callable
     boxes: dict = {}   # event id -> who played (one box score read per game)
     done = []
     for leg in todo:
-        _, _, away, home = leg.game_id.split("_", 3)
+        away, home = split_game(leg.game_id)
         age = (today - date.fromisoformat(leg.gameday)).days
         if leg.kind == ML:
             g = scores.get((leg.gameday, home, away))
@@ -315,7 +346,7 @@ def grade_nba(session, logs: pd.DataFrame, today: date, fetch: Optional[Callable
                 continue   # no final score yet; a game that never shows up (postponed) voids after a week
             actual = None if g is None else float(g.home_score - g.away_score) * (1 if leg.player_id == home else -1)
             result = grading.outcome(leg.side, leg.line, actual)
-            if leg.bet.early_win and actual is not None and result != "win":
+            if leg.bet.early_win and league == "nba" and actual is not None and result != "win":
                 if lead_of is None:
                     from .nba import lead as nba_lead
                     lead_of = nba_lead._leads
@@ -341,7 +372,7 @@ def grade_nba(session, logs: pd.DataFrame, today: date, fetch: Optional[Callable
                     boxes[event] = box_of(str(event)) if event is not None else None
                 if boxes[event] is None or leg.player_id in boxes[event]:
                     continue   # no final box score to say, or he played and his log hasn't caught up: wait
-            v = None if st is None or not st.min else model.actual(st, leg.kind)
+            v = None if st is None or not getattr(st, played_col) else model.actual(st, leg.kind)
             leg.actual = None if v is None or pd.isna(v) else float(v)
         leg.result, leg.graded_at = grading.outcome(leg.side, leg.line, leg.actual), now
         done.append(leg)
@@ -356,7 +387,7 @@ def _game(db: Session, league: str, game_id: str, player_id: str, kind: str = ""
     moneyline, player_id is the team."""
     if kind == ML:
         return _team_game(db, league, game_id, player_id)
-    run_t, proj_t = (Run, Projection) if league == "nfl" else (NbaRun, NbaProjection)
+    run_t, proj_t = RUN_TABLES[league]
     run = db.scalar(select(run_t).order_by(run_t.id.desc()).limit(1))
     row = run and db.scalar(select(proj_t).where(proj_t.run_id == run.id, proj_t.game_id == game_id, proj_t.player_id == player_id).limit(1))
     if not row:
@@ -373,7 +404,7 @@ def _game(db: Session, league: str, game_id: str, player_id: str, kind: str = ""
 
 
 def _kickoff(run, row) -> Optional[datetime]:
-    """When a projection's game starts (UTC): the NBA run's own start time where it has one, else the schedule's date and time."""
+    """When a projection's game starts (UTC): the NBA or NHL run's own start time where it has one, else the schedule's date and time."""
     start = next((g.get("start") for g in getattr(run, "games", None) or [] if g.get("game_id") == row.game_id), None)
     return datetime.fromisoformat(start.replace("Z", "+00:00")).replace(tzinfo=None) if start else kickoff_utc(row.gameday, row.gametime)
 
@@ -386,7 +417,8 @@ def _recent_runs(db: Session, run_t, now: datetime) -> list:
 def _team_game(db: Session, league: str, game_id: str, team: str) -> Optional[dict]:
     from .engine import odds as nfl_odds
     from .nba import odds as nba_odds
-    run_t = Run if league == "nfl" else NbaRun
+    from .nhl import odds as nhl_odds
+    run_t = RUN_TABLES[league][0]
     run = db.scalar(select(run_t).order_by(run_t.id.desc()).limit(1))
     g = ((run.teams or {}) if run else {}).get(game_id)
     if not g:   # started and off the board: the last run that had it (a late bet)
@@ -394,9 +426,9 @@ def _team_game(db: Session, league: str, game_id: str, team: str) -> Optional[di
         g = run and run.teams[game_id]
     if not g or team not in (g["home"], g["away"]):
         return None
-    start = next((x.get("start") for x in getattr(run, "games", None) or [] if x.get("game_id") == game_id), None) if league == "nba" else None
+    start = next((x.get("start") for x in getattr(run, "games", None) or [] if x.get("game_id") == game_id), None) if league != "nfl" else None
     ko = datetime.fromisoformat(start.replace("Z", "+00:00")).replace(tzinfo=None) if start else kickoff_utc(g["gameday"], g["gametime"])
-    names = nfl_odds.TEAM_NAMES if league == "nfl" else nba_odds.TEAM_NAMES
+    names = {"nfl": nfl_odds.TEAM_NAMES, "nba": nba_odds.TEAM_NAMES, "nhl": nhl_odds.TEAM_NAMES}[league]
     return dict(name=f"{names.get(team, team)}", team=team, opp=g["away"] if team == g["home"] else g["home"], gameday=g["gameday"], kickoff=ko)
 
 
@@ -458,7 +490,7 @@ def _mine(db: Session, user: User, bet_id: int) -> Bet:
 
 
 @router.get("/bets", response_model=BetsOut)
-def my_bets(league: Optional[str] = Query(None, pattern="^(nfl|nba|oth)$"), book: Optional[str] = None, tag: Optional[str] = None,
+def my_bets(league: Optional[str] = Query(None, pattern="^(nfl|nba|nhl|oth)$"), book: Optional[str] = None, tag: Optional[str] = None,
             months: Optional[int] = Query(None, ge=1, le=120), user: User = Depends(require_member), db: Session = Depends(auth.get_db)):
     """This person's tracked bets, newest first, and their record, for the filters given: a league, a sportsbook, a tag
     (ignoring case) and the last `months` calendar months (by when the bet was placed)."""
@@ -466,7 +498,7 @@ def my_bets(league: Optional[str] = Query(None, pattern="^(nfl|nba|oth)$"), book
     every, bets = _view(db, user, league, book, tag, months, now)
     tags = sorted({t.lower(): t for b in every for t in b.tags or []}.values(), key=str.lower)
     return BetsOut(bets=[_out(b, now) for b in bets], summary=summarize(bets), books=sorted({b.book for b in every}), tags=tags,
-                   leagues=[lg for lg in ("nfl", "nba", "oth") if any(b.league == lg for b in every)],
+                   leagues=[lg for lg in (*LEAGUES, "oth") if any(b.league == lg for b in every)],
                    can_read_screenshots=bool(config.ANTHROPIC_API_KEY()))
 
 
@@ -486,7 +518,7 @@ CSV_COLUMNS = ["bet_id", "placed_at", "league", "sportsbook", "type", "stake", "
 
 
 @router.get("/bets.csv")
-def export_csv(league: Optional[str] = Query(None, pattern="^(nfl|nba|oth)$"), book: Optional[str] = None, tag: Optional[str] = None,
+def export_csv(league: Optional[str] = Query(None, pattern="^(nfl|nba|nhl|oth)$"), book: Optional[str] = None, tag: Optional[str] = None,
                months: Optional[int] = Query(None, ge=1, le=120), user: User = Depends(require_member), db: Session = Depends(auth.get_db)):
     """The bets in this view as a spreadsheet: one row per leg, the bet's own columns repeated on each of its legs."""
     import csv
@@ -511,7 +543,7 @@ def export_csv(league: Optional[str] = Query(None, pattern="^(nfl|nba|oth)$"), b
 
 
 @router.get("/bet-players", response_model=list[BetPlayer])
-def bet_players(league: str = Query(..., pattern="^(nfl|nba)$"), q: str = Query("", max_length=60),
+def bet_players(league: str = Query(..., pattern="^(nfl|nba|nhl)$"), q: str = Query("", max_length=60),
                 user: User = Depends(require_member), db: Session = Depends(auth.get_db)):
     """Players on the board matching q, with their game and markets, for adding a prop placed elsewhere (only players the
     site projects, so it can be graded): games still to start, then ones that started in the last LATE_DAYS days, which
@@ -531,7 +563,7 @@ def bet_players(league: str = Query(..., pattern="^(nfl|nba)$"), q: str = Query(
 
 def upcoming_players(db: Session, league: str, now: datetime) -> list:
     """Every player on the latest board whose game hasn't started: one entry per player and game, with its markets."""
-    run_t, proj_t = (Run, Projection) if league == "nfl" else (NbaRun, NbaProjection)
+    run_t, proj_t = RUN_TABLES[league]
     run = db.scalar(select(run_t).order_by(run_t.id.desc()).limit(1))
     if not run:
         return []
@@ -550,7 +582,7 @@ def upcoming_players(db: Session, league: str, now: datetime) -> list:
 def recent_players(db: Session, league: str, now: datetime) -> list:
     """Every player in a game that started in the last LATE_DAYS days, as the last run with that game has him: one entry
     per player and game, shaped like upcoming_players' and flagged started (a bet on it is added late)."""
-    run_t, proj_t = (Run, Projection) if league == "nfl" else (NbaRun, NbaProjection)
+    run_t, proj_t = RUN_TABLES[league]
     runs = {r.id: r for r in _recent_runs(db, run_t, now)}
     if not runs:
         return []
@@ -580,7 +612,7 @@ _recent_cache: dict = {}   # league -> ((league, newest run's id and time, how m
 def recent_teams(db: Session, league: str, now: datetime) -> list:
     """Both teams of every game that started in the last LATE_DAYS days, shaped like upcoming_teams' entries and flagged started."""
     out, seen = [], set()
-    for run in _recent_runs(db, Run if league == "nfl" else NbaRun, now):
+    for run in _recent_runs(db, RUN_TABLES[league][0], now):
         for gid in (run.teams or {}):
             if gid in seen:
                 continue
@@ -596,7 +628,7 @@ def recent_teams(db: Session, league: str, now: datetime) -> list:
 def upcoming_teams(db: Session, league: str, now: datetime) -> list:
     """Both teams of every game on the latest board that hasn't started, shaped like upcoming_players' entries (player_id
     is the team, the market a moneyline), so a slip's moneyline legs match like its props."""
-    run_t = Run if league == "nfl" else NbaRun
+    run_t = RUN_TABLES[league][0]
     run = db.scalar(select(run_t).order_by(run_t.id.desc()).limit(1))
     out = []
     for gid, g in ((run.teams or {}) if run else {}).items():
@@ -657,7 +689,7 @@ def track(body: BetIn, user: User = Depends(require_member), db: Session = Depen
         raise HTTPException(422, "Only a parlay can mix in legs you mark by hand")
     leagues = {league_of(leg.kind, leg.game_id) for leg in graded}
     if len(leagues) > 1:
-        raise HTTPException(422, "A parlay's legs are all NFL or all NBA")
+        raise HTTPException(422, "A parlay's legs are all from one league")
     league = leagues.pop()
     if len({(leg.game_id, leg.player_id, leg.kind) for leg in graded}) < len(graded):
         raise HTTPException(422, "The same prop is on this bet twice")

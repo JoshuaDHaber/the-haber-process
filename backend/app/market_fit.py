@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 from sqlalchemy import func as sa_func, select
 
-from .db import BetLeg, NbaPickLog, NbaRun, OddsHistory, PickLog, PickSnap, Run, Setting
+from .db import BetLeg, NbaPickLog, NbaRun, NhlPickLog, NhlRun, OddsHistory, PickLog, PickSnap, Run, Setting
 from .engine import market as mkt
 from .engine import odds
 from .engine.model import prob_over_under, prob_over_under_dist
@@ -25,12 +25,12 @@ from .engine.picks import HOLD, hours_before, stale_gap
 from .engine.td import MIN_MARKET_WEIGHT, YES_NO
 
 ET = ZoneInfo("America/New_York")
-TABLES = {"nfl": (PickLog, Run), "nba": (NbaPickLog, NbaRun)}
+TABLES = {"nfl": (PickLog, Run), "nba": (NbaPickLog, NbaRun), "nhl": (NhlPickLog, NhlRun)}
 # book weights are fitted on recent line history: six NFL weeks, two NBA weeks (a daily slate and three fetches a day
-# make NBA history about ten times denser, and the server has 1 GB)
-BOOK_WINDOW_DAYS = {"nfl": 42, "nba": 14}
+# make NBA history about ten times denser, and the server has 1 GB); the NHL's slates are as dense as the NBA's
+BOOK_WINDOW_DAYS = {"nfl": 42, "nba": 14, "nhl": 14}
 # sports whose model chances go through a fitted calibration curve before the blend (engine/market.fit_calibration).
-# The NFL's few hundred graded picks per market are too few to fit one yet
+# The NFL's few hundred graded picks per market are too few to fit one yet, and the NHL has none yet
 CALIBRATED = {"nba"}
 _state: dict = {}         # sport -> the stored fit, read once per process until clear_cache()
 

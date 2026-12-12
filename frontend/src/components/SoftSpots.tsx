@@ -11,8 +11,8 @@ import Skeleton from "./Skeleton";
 import { useOverflowFade } from "../useOverflowFade";
 import TeamLogo from "./TeamLogo";
 
-const MARKETS: Record<League, Kind[]> = { nfl: ["rec", "rush", "recs", "rr", "pass"], nba: ["pts", "reb", "ast", "threes", "pra"] };
-const GROUPS: Record<League, string[]> = { nfl: ["QB", "RB", "WR", "TE"], nba: ["G", "F", "C"] };
+const MARKETS: Record<League, Kind[]> = { nfl: ["rec", "rush", "recs", "rr", "pass"], nba: ["pts", "reb", "ast", "threes", "pra"], nhl: ["sog", "hpts", "hast"] };
+const GROUPS: Record<League, string[]> = { nfl: ["QB", "RB", "WR", "TE"], nba: ["G", "F", "C"], nhl: ["F", "D"] };
 /** Spots shown before "Show all": the softest of what's filtered. */
 const FIRST = 12;
 
@@ -58,7 +58,7 @@ export default function SoftSpots({ league, onSelect, games }: { league: League;
   if (q.isError && !q.data) return <LoadError what="soft spots" retry={q.refetch} />;
   if (!q.data?.length) return (
     <EmptyState icon={IconShieldOff} title="No matchup grades yet">
-      Soft spots come from this {league === "nba" ? "slate" : "week"}'s projections. They show here after the next model run.
+      Soft spots come from this {league === "nfl" ? "week" : "slate"}'s projections. They show here after the next model run.
     </EmptyState>
   );
   const shown = all ? rows : rows.slice(0, FIRST);
@@ -88,7 +88,7 @@ export default function SoftSpots({ league, onSelect, games }: { league: League;
         </EmptyState>
       ) : <>
         <p className="mut board-note spots-note">
-          Ranked by how {league === "nfl" ? "each depth slot (a team's WR1, WR2... by role over its last 4 games)" : "guards, forwards and centers"} did
+          Ranked by how {league === "nfl" ? "each depth slot (a team's WR1, WR2... by role over its last 4 games)" : league === "nhl" ? "forwards and defensemen" : "guards, forwards and centers"} did
           against this defense compared with their own usual, shrunk toward average. Context, not an edge: the projections already use each defense.
         </p>
         <ol className="spots-grid" aria-label={`Soft spots for ${KIND_LABEL[kind].toLowerCase()}`}>
@@ -104,7 +104,7 @@ export default function SoftSpots({ league, onSelect, games }: { league: League;
                 </div>
                 {t.allowed && <p className="spot-allowed">{t.allowed}</p>}
                 <p className="mut spot-usual">{t.vsUsual}</p>
-                <ul className="spot-players" aria-label={`Facing ${s.defense} this ${league === "nba" ? "slate" : "week"}`}>
+                <ul className="spot-players" aria-label={`Facing ${s.defense} this ${league === "nfl" ? "week" : "slate"}`}>
                   {s.players.map((p) => (
                     <li key={p.player_id}>
                       <button type="button" className="link spot-link" onClick={() => onSelect(p.player_id, s.kind)}>

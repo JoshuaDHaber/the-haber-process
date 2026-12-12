@@ -1,23 +1,25 @@
 import type { MoneylineGame, MoneylineSide, Pick } from "./api";
 import { easternToDate } from "./format";
 import type { ParlayLeg } from "./parlays";
+import type { League } from "./league";
 
 /**
  * A team's moneyline as a betslip leg or parlay leg. It rides in the same shape as a player prop (kind "ml", side "Over",
  * line 0: the team wins), with the team standing in for the player. Its "player" id is the team and its game, so the same
- * abbreviation in both leagues (LAC, the Chargers and the Clippers) never collides.
+ * abbreviation in two leagues (LAC, the Chargers and the Clippers) never collides.
  */
 
 /** "KC@2026_09_KC_DEN": the id a moneyline leg goes by. */
 export const mlPlayerId = (gameId: string, team: string) => `${team}@${gameId}`;
 
 export function parseMlId(id: string): { team: string; gameId: string } | null {
-  const m = /^([A-Z]{2,4})@(\d{4}_\d+_[A-Z]{2,4}_[A-Z]{2,4})$/.exec(id);
+  const m = /^([A-Z]{2,4})@((?:nhl_)?\d{4}_\d+_[A-Z]{2,4}_[A-Z]{2,4})$/.exec(id);
   return m ? { team: m[1], gameId: m[2] } : null;
 }
 
-/** NBA game ids carry the date ("2026_20261104_BOS_NYK"), NFL ones the week ("2026_09_KC_DEN"). */
-export const mlLeague = (gameId: string): "nfl" | "nba" => (/^\d{4}_\d{8}_/.test(gameId) ? "nba" : "nfl");
+/** NHL game ids start "nhl_" ("nhl_2027_20261212_BOS_NYR"), NBA ones carry the date ("2026_20261104_BOS_NYK"), NFL ones
+ *  the week ("2026_09_KC_DEN"). */
+export const mlLeague = (gameId: string): League => (gameId.startsWith("nhl_") ? "nhl" : /^\d{4}_\d{8}_/.test(gameId) ? "nba" : "nfl");
 
 /** One side of a game as a priced pick at its best (or chosen) book, with its betslip link; null when no book prices it. */
 export function sidePick(g: MoneylineGame, s: MoneylineSide): ParlayLeg | null {

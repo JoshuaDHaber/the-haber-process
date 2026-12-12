@@ -1,11 +1,17 @@
-import { getLeague, type League } from "./league";
+import { apiPrefix, getLeague, type League } from "./league";
 import { mlLeague, parseMlId } from "./moneyline";
 
-/** NFL markets, then the NBA's points, rebounds, assists and 3-pointers made; "ml" is a team's moneyline (both leagues), which
- *  rides on the betslip and in parlays beside the props but has no board, projection or drawer of its own. */
-export type Kind = "rush" | "rec" | "pass" | "rr" | "td" | "recs" | "ptd" | "lng" | "rlng" | "ftd" | "pts" | "reb" | "ast" | "threes" | "pra" | "pr" | "pa" | "stl" | "blk" | "dd" | "tpl" | "ml";
+/** NFL markets, then the NBA's (points to triple-double), then the NHL's (shots on goal, points, assists, anytime goal: their
+ *  own names, since a market names its league); "ml" is a team's moneyline (every league), which rides on the betslip and in
+ *  parlays beside the props but has no board, projection or drawer of its own. */
+export type Kind = "rush" | "rec" | "pass" | "rr" | "td" | "recs" | "ptd" | "lng" | "rlng" | "ftd" | "pts" | "reb" | "ast" | "threes" | "pra" | "pr" | "pa" | "stl" | "blk" | "dd" | "tpl"
+  | "sog" | "hpts" | "hast" | "ags" | "ml";
 export type NbaKind = "pts" | "reb" | "ast" | "threes" | "pra" | "pr" | "pa" | "stl" | "blk" | "dd" | "tpl";
+export type NhlKind = "sog" | "hpts" | "hast" | "ags";
 const NBA_KIND_SET = new Set<Kind>(["pts", "reb", "ast", "threes", "pra", "pr", "pa", "stl", "blk", "dd", "tpl"]);
+const NHL_KIND_SET = new Set<Kind>(["sog", "hpts", "hast", "ags"]);
+/** The league a player market belongs to (a moneyline: see moneyline.mlLeague). */
+export const kindLeague = (kind: Kind): League => (NBA_KIND_SET.has(kind) ? "nba" : NHL_KIND_SET.has(kind) ? "nhl" : "nfl");
 
 export interface CalibrationBin { predicted: number; actual: number; n: number }
 /** Yardage kinds report mean absolute error in yards; anytime TD reports Brier scores (metric: "brier"). */
@@ -31,13 +37,13 @@ export interface SyncRun {
   games_fetched: number; credits_before: number | null; credits_after: number | null; summary: string; error: string | null;
 }
 export interface SyncRunDetail extends SyncRun { log: string[] }
-export interface ScheduleSlot { id: string; label: string; league?: "nfl" | "nba"; when: string; odds_mode: string; full: boolean; why: string; next_at: string; last_run: SyncRun | null }
-export interface AdminState { auto_sync: AutoSync; timezone: string; credits: CreditStatus; credits_nba?: CreditStatus | null; slots: ScheduleSlot[]; runs: SyncRun[]; job: JobStatus; job_nba?: JobStatus | null; can_run_projections: boolean;
+export interface ScheduleSlot { id: string; label: string; league?: League; when: string; odds_mode: string; full: boolean; why: string; next_at: string; last_run: SyncRun | null }
+export interface AdminState { auto_sync: AutoSync; timezone: string; credits: CreditStatus; credits_nba?: CreditStatus | null; credits_nhl?: CreditStatus | null; slots: ScheduleSlot[]; runs: SyncRun[]; job: JobStatus; job_nba?: JobStatus | null; job_nhl?: JobStatus | null; can_run_projections: boolean;
   /** Offshore books (licensed in no US state) are kept off every list and price. */
   hide_offshore: boolean }
 
 export interface BacktestStat {
-  n: number; mae_model: number; mae_naive: number; bias: number; metric?: "mae" | "brier"; calibration?: CalibrationBin[];
+  n: number; mae_model: number; mae_naive: number; bias: number; metric?: "mae" | "brier" | "rmse"; calibration?: CalibrationBin[];
   mae_market?: number | null; mae_model_market_games?: number | null; n_market?: number | null;  // moneyline: vs the closing line
 }
 /** Kickoff weather at the stadium (outdoor games), and the multiplier it puts on each market's yardage. */
@@ -236,9 +242,9 @@ export interface InjuryReport {
   news_fetched_at?: string | null;  // NFL: when ESPN's feed (news, return dates) was last read
   teams: Record<string, InjuredPlayer[]>;
 }
-/** /api/nba/meta: the NBA slate (the next two game dates), its odds and the model's backtest. */
+/** /api/nba/meta (and /api/nhl/meta): the slate (the next two game dates), its odds and the model's backtest. */
 export interface NbaMeta {
-  league: "nba";
+  league: "nba" | "nhl";
   run: { id: number; season: number; slate: string[]; created_at: string; excluded: string[] } | null;
   backtest: Record<string, BacktestStat>;
   odds: Record<string, { fetched_at: string; lines: number }>;
@@ -260,12 +266,12 @@ export async function request(path: string, init: RequestInit = {}): Promise<Res
 function moneylineLadder(id: string, marketWeight: number | null): Promise<Ladder> {
   const ml = parseMlId(id);
   if (!ml) return Promise.reject(new Error("Not a moneyline"));
-  return get<Ladder>(`${mlLeague(ml.gameId) === "nba" ? "nba/" : ""}moneylines/${encodeURIComponent(ml.gameId)}/${encodeURIComponent(ml.team)}/lines`,
+  return get<Ladder>(`${apiPrefix(mlLeague(ml.gameId))}moneylines/${encodeURIComponent(ml.gameId)}/${encodeURIComponent(ml.team)}/lines`,
     { market_weight: marketWeight ?? undefined });
 }
 
-/** League data lives under /api/nba/... for the NBA; admin and sync endpoints are shared. */
-const lg = (path: string) => (getLeague() === "nba" ? `nba/${path}` : path);
+/** League data lives under /api/nba/... for the NBA and /api/nhl/... for the NHL; admin and sync endpoints are shared. */
+const lg = (path: string) => apiPrefix(getLeague()) + path;
 
 async function get<T>(path: string, params: Record<string, string | number | boolean | undefined> = {}): Promise<T> {
   const qs = new URLSearchParams();
@@ -336,8 +342,8 @@ export const api = {
   allProjections: () => get<Projection[]>(lg("projections")),
   /** The NFL's projections whatever league is on screen: the betslip reads players' positions from them. */
   nflProjections: () => get<Projection[]>("projections"),
-  /** The NBA's projections whatever league is on screen, for the same reason. */
-  nbaProjections: () => get<Projection[]>("nba/projections"),
+  /** A daily league's projections whatever league is on screen, for the same reason. */
+  leagueProjections: (league: League) => get<Projection[]>(`${apiPrefix(league)}projections`),
   searchPlayers: (q: string) => get<PlayerHit[]>(lg("player-search"), { q }),
   player: (id: string, marketWeight: number | null) => get<PlayerDetail>(lg(`players/${id}`), { market_weight: marketWeight ?? undefined }),
   king: (gameday: string | undefined, book: string) => get<KingBoard>("nba/promos/king", { gameday, book: bookParam(book) }),
@@ -355,17 +361,16 @@ export const api = {
   market: () => get<MarketBoard>(lg("market")),
   gameContext: (gameId: string) => get<GameContext>(lg(`games/${gameId}/context`)),
   /** By the market's league, like history: the drawer can show either league's player. */
-  baseRates: (nba: boolean) => get<BaseRates>(`${nba ? "nba/" : ""}base-rates`),
-  history: (id: string, kind: Kind) => get<HistoryPoint[]>(`${NBA_KIND_SET.has(kind) ? "nba/" : ""}players/${id}/history`, { kind }),
+  baseRates: (league: League) => get<BaseRates>(`${apiPrefix(league)}base-rates`),
+  history: (id: string, kind: Kind) => get<HistoryPoint[]>(`${apiPrefix(kindLeague(kind))}players/${id}/history`, { kind }),
   injuries: () => get<InjuryReport>(lg("injuries")),
-  grades: () => get<GradeReport>("grades"),
-  correlations: () => get<Correlations>("correlations"),
-  nbaCorrelations: () => get<Correlations>("nba/correlations"),
-  nbaGrades: () => get<GradeReport>("nba/grades"),
+  /** A league's graded board and same-game correlations, whichever league is on screen. */
+  grades: (league: League = "nfl") => get<GradeReport>(`${apiPrefix(league)}grades`),
+  correlations: (league: League = "nfl") => get<Correlations>(`${apiPrefix(league)}correlations`),
   /** oddsRange hides prices outside -N..+N (American); 0 shows everything. */
   // by the market, not the league on screen: a betslip can hold legs from both
   lines: (id: string, kind: Kind, oddsRange = 300, marketWeight: number | null = null) =>
-    (kind === "ml" ? moneylineLadder(id, marketWeight) : get<Ladder>(`${NBA_KIND_SET.has(kind) ? "nba/" : ""}players/${id}/lines`, { kind, odds_range: oddsRange, market_weight: marketWeight ?? undefined }))
+    (kind === "ml" ? moneylineLadder(id, marketWeight) : get<Ladder>(`${apiPrefix(kindLeague(kind))}players/${id}/lines`, { kind, odds_range: oddsRange, market_weight: marketWeight ?? undefined }))
     .then((l) => ({ ...l, quotes: l.quotes.filter((q) => !allowed || allowed.includes(q.book)) })),
   fetchAlt: async (id: string): Promise<AltFetchResult> => {
     const res = await request(`/api/players/${id}/alt-lines`, { method: "POST" });
@@ -399,8 +404,8 @@ export const api = {
 export type SlatePart = "meta" | "picks" | "moneylines" | "injuries";
 export interface SlateParts<M> { meta: M; picks: Pick[]; moneylines: MoneylineGame[]; injuries: InjuryReport }
 interface Ask { part: SlatePart; book?: string; mw?: number | null; resolve: (v: unknown) => void; reject: (e: unknown) => void }
-const asks: Record<League, Ask[]> = { nfl: [], nba: [] };
-const leaguePrefix = (l: League) => (l === "nba" ? "nba/" : "");
+const asks: Record<League, Ask[]> = { nfl: [], nba: [], nhl: [] };
+const leaguePrefix = apiPrefix;
 /** What the games page asks for its tiles: every over/under (touchdowns aside) at any edge, flagged ones left out. */
 const slatePicksParams = (book: string, mw: number | null) =>
   ({ exclude_kind: "td", book: bookParam(book), min_ev: 0, market_weight: mw ?? undefined, include_flagged: false, limit: 1000 });
@@ -429,7 +434,7 @@ function flush(league: League) {
   alone.forEach((a) => readOne(league, a).then(a.resolve, a.reject));
 }
 
-/** One part of a league's games page (either league, whichever is on screen: prefetching reads the other one). */
+/** One part of a league's games page (any league, whichever is on screen: prefetching reads the others). */
 export function slatePart<K extends SlatePart, M = Meta | NbaMeta>(league: League, part: K, book?: string, mw?: number | null): Promise<SlateParts<M>[K]> {
   return new Promise<unknown>((resolve, reject) => {
     if (asks[league].push({ part, book, mw, resolve, reject }) === 1) setTimeout(() => flush(league), 0);

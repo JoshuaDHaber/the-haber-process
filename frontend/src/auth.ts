@@ -92,7 +92,7 @@ export async function saveFavorites(league: League, change: Partial<LeagueFavori
   const was = user.favorites;
   const mine = was?.[league] ?? { teams: [], players: [] };
   const optimistic = (f: Account["favorites"]) => { auth = { ...auth!, user: { ...user, favorites: f } }; authListeners.forEach((l) => l()); };
-  optimistic({ nfl: { teams: [], players: [] }, nba: { teams: [], players: [] }, ...was, [league]: { ...mine, ...change } });
+  optimistic({ nfl: { teams: [], players: [] }, nba: { teams: [], players: [] }, nhl: { teams: [], players: [] }, ...was, [league]: { ...mine, ...change } });
   try { apply(await call("favorites", { method: "PUT", body: JSON.stringify({ league, ...change }) })); }
   catch (err) { optimistic(was); throw err; }
 }

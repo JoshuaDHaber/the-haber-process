@@ -5,23 +5,26 @@ import { KIND_LABEL } from "./format";
 import type { League } from "./league";
 
 // Where you are lives in the URL, so a refresh keeps your place, back and forward step through sections, and any view can
-// be shared: /<section>?<filters> for the NFL, /nba/<section>?<filters> for the NBA, with #game=<id> on top for a game page.
+// be shared: /<section>?<filters> for the NFL, /nba/<section>?<filters> for the NBA (/nhl/... the NHL), with #game=<id>
+// on top for a game page.
 
-const NBA = "nba";
+/** The leagues with a path of their own: the NFL's pages sit at the top. */
+const PREFIXED = ["nba", "nhl"] as const;
+const prefixed = (p?: string): p is (typeof PREFIXED)[number] => (PREFIXED as readonly string[]).includes(p ?? "");
 /** The path after BASE in parts: "/nba/props" -> ["nba", "props"]. */
 const parts = () => window.location.pathname.slice(BASE.length).split("/").filter(Boolean);
 
 /** The league the path names, or null on the site's front page (which shows the league last viewed). */
 export const leagueFromPath = (): League | null => {
   const p = parts();
-  return p[0] === NBA ? "nba" : p.length ? "nfl" : null;
+  return prefixed(p[0]) ? p[0] : p.length ? "nfl" : null;
 };
 /** The section's slug in the path ("" on a league's front page). */
 export const sectionFromPath = () => {
   const p = parts();
-  return (p[0] === NBA ? p[1] : p[0]) ?? "";
+  return (prefixed(p[0]) ? p[1] : p[0]) ?? "";
 };
-export const leaguePath = (l: League, section = "") => BASE + [l === "nba" ? NBA : "", section].filter(Boolean).join("/");
+export const leaguePath = (l: League, section = "") => BASE + [l === "nfl" ? "" : l, section].filter(Boolean).join("/");
 export const param = (k: string) => new URLSearchParams(window.location.search).get(k);
 
 /** Go to a path on this site from anywhere (a sheet, a toast): both league shells follow popstate, so this lands on the

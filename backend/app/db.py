@@ -108,7 +108,7 @@ class OddsHistory(Base):
     __tablename__ = "odds_history"
     id: Mapped[int] = mapped_column(primary_key=True)
     fetched_at: Mapped[datetime] = mapped_column(DateTime, index=True)
-    game_id: Mapped[str] = mapped_column(String(24), nullable=True)
+    game_id: Mapped[str] = mapped_column(String(32), nullable=True)   # every league's: NHL ids run longest
     player: Mapped[str] = mapped_column(String(80))
     market: Mapped[str] = mapped_column(String(6))
     line: Mapped[float] = mapped_column(Float)
@@ -209,6 +209,96 @@ class NbaOddsLine(Base):
 class NbaAltLine(Base):
     """NBA alternate-line quotes (the parlay ladders' rungs), shaped like AltLine; one snapshot per game and market."""
     __tablename__ = "nba_alt_lines"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime)
+    game_id: Mapped[str] = mapped_column(String(32), index=True)
+    player: Mapped[str] = mapped_column(String(80))
+    market: Mapped[str] = mapped_column(String(6))
+    line: Mapped[float] = mapped_column(Float)
+    over_odds: Mapped[float] = mapped_column(Float, nullable=True)
+    under_odds: Mapped[float] = mapped_column(Float, nullable=True)
+    book: Mapped[str] = mapped_column(String(40))
+    over_link: Mapped[str] = mapped_column(String(500), nullable=True)
+    under_link: Mapped[str] = mapped_column(String(500), nullable=True)
+    event_link: Mapped[str] = mapped_column(String(500), nullable=True)
+
+
+# ---------- NHL: the NBA's tables again, so each league's board only ever sees its own rows ----------
+class NhlRunTables(Base):
+    """One NHL run's pricing tables (nhl/model.calibrate), kept after the run is pruned, as NbaRunTables."""
+    __tablename__ = "nhl_run_tables"
+    run_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    tables: Mapped[dict] = mapped_column(JSON)
+
+
+class NhlRun(Base):
+    """One NHL model run: skater projections for the slate (the next two game dates), team ratings, backtest."""
+    __tablename__ = "nhl_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    season: Mapped[int] = mapped_column(Integer)
+    slate: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    backtest: Mapped[dict] = mapped_column(JSON)
+    variance: Mapped[dict] = mapped_column(JSON)                  # per-market pricing tables (nhl/model.calibrate)
+    excluded: Mapped[list] = mapped_column(JSON, default=list)
+    games: Mapped[list] = mapped_column(JSON, default=list)       # the slate's games (nhl/espn.parse_scoreboard rows)
+    teams: Mapped[dict] = mapped_column(JSON, nullable=True)      # game_id -> ratings and win probability
+    projections: Mapped[list["NhlProjection"]] = relationship(back_populates="run", cascade="all, delete-orphan")
+
+
+class NhlProjection(Base):
+    """Same columns as NbaProjection. vol = projected time on ice (minutes), eff = per-minute rate (opponent-adjusted);
+    for anytime goalscorer mu is the chance and eff the expected goals."""
+    __tablename__ = "nhl_projections"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("nhl_runs.id", ondelete="CASCADE"), index=True)
+    player_id: Mapped[str] = mapped_column(String(20), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    pos: Mapped[str] = mapped_column(String(4))
+    team: Mapped[str] = mapped_column(String(5))
+    opp: Mapped[str] = mapped_column(String(5))
+    home: Mapped[bool] = mapped_column(Boolean)
+    kind: Mapped[str] = mapped_column(String(6))
+    mu: Mapped[float] = mapped_column(Float)
+    sd: Mapped[float] = mapped_column(Float)
+    vol: Mapped[float] = mapped_column(Float)
+    eff: Mapped[float] = mapped_column(Float)
+    spread: Mapped[float] = mapped_column(Float)
+    status: Mapped[str] = mapped_column(String(20), default="")
+    game_id: Mapped[str] = mapped_column(String(32), index=True)
+    gameday: Mapped[str] = mapped_column(String(12))
+    gametime: Mapped[str] = mapped_column(String(8), default="")
+    last5: Mapped[list] = mapped_column(JSON)
+    wx: Mapped[float] = mapped_column(Float, nullable=True, default=1.0)
+    teammate_out: Mapped[str] = mapped_column(String(160), nullable=True, default="")
+    parts: Mapped[dict] = mapped_column(JSON, nullable=True)   # what mu is made of (nhl/pipeline.py): time on ice, rate, opponent
+    dvp: Mapped[float] = mapped_column(Float, nullable=True)
+    dvp_rank: Mapped[int] = mapped_column(Integer, nullable=True)
+    dvp_n: Mapped[int] = mapped_column(Integer, nullable=True)
+    run: Mapped[NhlRun] = relationship(back_populates="projections")
+
+
+class NhlOddsLine(Base):
+    """NHL quotes (shots on goal, points, assists, anytime goalscorer, moneyline), shaped like NbaOddsLine."""
+    __tablename__ = "nhl_odds_lines"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    player: Mapped[str] = mapped_column(String(80))
+    market: Mapped[str] = mapped_column(String(6), index=True)
+    line: Mapped[float] = mapped_column(Float)
+    over_odds: Mapped[float] = mapped_column(Float, nullable=True)
+    under_odds: Mapped[float] = mapped_column(Float, nullable=True)
+    book: Mapped[str] = mapped_column(String(40))
+    over_link: Mapped[str] = mapped_column(String(500), nullable=True)
+    under_link: Mapped[str] = mapped_column(String(500), nullable=True)
+    event_link: Mapped[str] = mapped_column(String(500), nullable=True)
+    game_id: Mapped[str] = mapped_column(String(32), nullable=True, index=True)
+
+
+class NhlAltLine(Base):
+    """NHL alternate-line quotes (the parlay ladders' rungs), shaped like NbaAltLine."""
+    __tablename__ = "nhl_alt_lines"
     id: Mapped[int] = mapped_column(primary_key=True)
     fetched_at: Mapped[datetime] = mapped_column(DateTime)
     game_id: Mapped[str] = mapped_column(String(32), index=True)
@@ -471,11 +561,61 @@ class NbaPickLog(Base):
 Index("ix_nba_pick_log_key", NbaPickLog.game_id, NbaPickLog.player_id, NbaPickLog.kind, NbaPickLog.side, unique=True)
 
 
+class NhlPickLog(Base):
+    """PickLog for the NHL, as NbaPickLog: graded from ESPN's game logs (app/nhl/grading.py)."""
+    __tablename__ = "nhl_pick_log"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    season: Mapped[int] = mapped_column(Integer)
+    game_id: Mapped[str] = mapped_column(String(32), index=True)
+    gameday: Mapped[str] = mapped_column(String(12), index=True)
+    gametime: Mapped[str] = mapped_column(String(8))
+    player_id: Mapped[str] = mapped_column(String(20))
+    name: Mapped[str] = mapped_column(String(80))
+    pos: Mapped[str] = mapped_column(String(4))
+    team: Mapped[str] = mapped_column(String(5))
+    kind: Mapped[str] = mapped_column(String(6))
+    side: Mapped[str] = mapped_column(String(5))
+    line: Mapped[float] = mapped_column(Float)
+    odds: Mapped[int] = mapped_column(Integer)
+    book: Mapped[str] = mapped_column(String(40))
+    mu: Mapped[float] = mapped_column(Float)
+    prob: Mapped[float] = mapped_column(Float)
+    p_model: Mapped[float] = mapped_column(Float)
+    p_mkt: Mapped[float] = mapped_column(Float)
+    ev: Mapped[float] = mapped_column(Float)
+    flagged: Mapped[bool] = mapped_column(Boolean, default=False)
+    run_id: Mapped[int] = mapped_column(Integer)
+    snapped_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    actual: Mapped[float] = mapped_column(Float, nullable=True)
+    result: Mapped[str] = mapped_column(String(5), nullable=True)   # win | loss | push | void (didn't play); None until graded
+    graded_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    hours: Mapped[float] = mapped_column(Float, nullable=True)      # hours from the price's fetch to kickoff
+    # the price as first shown on the board (EV 3%+, no flag): what a visitor could have bet earliest
+    first_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    first_line: Mapped[float] = mapped_column(Float, nullable=True)
+    first_odds: Mapped[int] = mapped_column(Integer, nullable=True)
+    first_book: Mapped[str] = mapped_column(String(40), nullable=True)
+    first_ev: Mapped[float] = mapped_column(Float, nullable=True)
+    first_p_mkt: Mapped[float] = mapped_column(Float, nullable=True)
+    # the close (app/market_fit.py): the market's fair chance of this side at the last fetch before kickoff, at this
+    # row's line and at first_line; close_books 0 = no closing quotes for this player and market
+    close_p: Mapped[float] = mapped_column(Float, nullable=True)
+    close_p_first: Mapped[float] = mapped_column(Float, nullable=True)
+    close_line: Mapped[float] = mapped_column(Float, nullable=True)
+    close_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    close_books: Mapped[int] = mapped_column(Integer, nullable=True)
+
+
+Index("ix_nhl_pick_log_key", NhlPickLog.game_id, NhlPickLog.player_id, NhlPickLog.kind, NhlPickLog.side, unique=True)
+
+
+
+
 class PickSnap(Base):
     """Every price the board showed, one row per sync and player/market/side, appended (a row is skipped when nothing
     changed since that key's last one). pick_log keeps only the last price before kickoff; this keeps the earlier ones
     with their model and market chances, so how much to trust the market can be fitted by how long before kickoff the
-    price was posted (app/market_fit.py). NFL and NBA share it (sport); their game ids can't collide."""
+    price was posted (app/market_fit.py). Every league shares it (sport); their game ids can't collide."""
     __tablename__ = "pick_snaps"
     id: Mapped[int] = mapped_column(primary_key=True)
     sport: Mapped[str] = mapped_column(String(4))
@@ -554,10 +694,17 @@ def ensure_columns(eng) -> bool:
                                  ("bet_legs", "close_p", "FLOAT"), ("bet_legs", "close_at", "TIMESTAMP"), ("bet_legs", "close_books", "INTEGER"),
                                  *((t, c, typ) for t in ("projections", "nba_projections")
                                    for c, typ in (("dvp", "FLOAT"), ("dvp_rank", "INTEGER"), ("dvp_n", "INTEGER"))),
-                                 *((t, c, typ) for t in ("pick_log", "nba_pick_log") for c, typ in PICK_LOG_ADDED)):
+                                 *((t, c, typ) for t in ("pick_log", "nba_pick_log", "nhl_pick_log") for c, typ in PICK_LOG_ADDED)):
         if col not in {c["name"] for c in inspect(eng).get_columns(table)}:
             with eng.begin() as conn:
                 conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {sql_type}"))
+    # odds_history holds every league's quotes, and NHL game ids ("nhl_2027_20261212_UTAH_VGK") outgrow its first
+    # VARCHAR(24). Widening a varchar is a catalog change in Postgres (no table rewrite); SQLite ignores lengths.
+    if eng.dialect.name == "postgresql":
+        col = next(c for c in inspect(eng).get_columns("odds_history") if c["name"] == "game_id")
+        if (getattr(col["type"], "length", None) or 32) < 32:
+            with eng.begin() as conn:
+                conn.execute(text("ALTER TABLE odds_history ALTER COLUMN game_id TYPE VARCHAR(32)"))
     return added
 
 

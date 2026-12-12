@@ -169,3 +169,41 @@ def nba_context(game: dict) -> dict:
         dict(team=t, implied=pts, opp_implied=o, spread=s, total=total, players=[],
              script=nba_script(t, opp, s, total) if s is not None and not pd.isna(s) else [])
         for t, opp, pts, o, s in ((away, home, ia, ih, None if sp is None else -sp), (home, away, ih, ia, sp))])
+
+
+NHL_HIGH_TOTAL, NHL_LOW_TOTAL = 7.0, 5.5   # most games are posted at 6 or 6.5
+
+
+def nhl_script(team: str, opp: str, p_win: Optional[float], total: Optional[float]) -> list:
+    """The NHL's game-script sentences: who the moneyline favors, and what the total says about the night's scoring."""
+    out = []
+    if p_win is not None:
+        if abs(round(p_win * 100) - 50) < 4:   # by the shown percent: 53% is a coin flip, 54% an edge
+            out.append("A coin flip by the moneyline.")
+        else:
+            fav, p = (team, p_win) if p_win > 0.5 else (opp, 1 - p_win)
+            out.append(f"{fav} is {p:.0%} to win by the moneyline (overtime and shootout included).")
+    if total is not None and not pd.isna(total):
+        if total >= NHL_HIGH_TOTAL:
+            out.append(f"A {total:g} total is a high-scoring game by the market's read: more goals and points to go around.")
+        elif total <= NHL_LOW_TOTAL:
+            out.append(f"A {total:g} total is a low-scoring one: goals and points are scarcer, shots less so.")
+    return out
+
+
+def nhl_context(game: dict) -> dict:
+    """The NHL game page's context: implied goals and the script read from the home team's win chance (`p_home`, as the
+    moneyline card shows it). The puck line is always 1.5, so the total is split by the goal margin that chance implies
+    (through the backtest's win-probability curve, `sigma` goals wide); without a moneyline, by the model's own margin."""
+    home, away, total, margin = game["home"], game["away"], game.get("total"), game.get("margin")
+    p_home = game.get("p_home")
+    if p_home is not None:
+        if game.get("sigma"):
+            from scipy.stats import norm
+            margin = float(game["sigma"] * norm.ppf(min(max(p_home, 0.01), 0.99)))
+    ih, ia = implied(total, margin)
+    teams = []
+    for t, opp, pts, o, p in ((away, home, ia, ih, None if p_home is None else 1 - p_home), (home, away, ih, ia, p_home)):
+        teams.append(dict(team=t, implied=None if pts is None else round(pts, 2), opp_implied=None if o is None else round(o, 2),
+                          spread=None, total=total, players=[], script=nhl_script(t, opp, p, total)))
+    return dict(game_id=game["game_id"], teams=teams)

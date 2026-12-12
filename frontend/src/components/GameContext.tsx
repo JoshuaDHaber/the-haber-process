@@ -70,7 +70,7 @@ export default function GameContext({ gameId, league, onSelect, ml, picks, weath
   part?: "all" | "rundown" | "roles" }) {
   const q = useQuery({ queryKey: ["game-context", league, gameId], queryFn: () => api.gameContext(gameId) });
   const head = (
-    <h2 className="parlay-h">Game script{league === "nfl" ? " and roles" : ""} <small>from the spread and total{league === "nfl" ? ", and each team's last 5 games" : ""}</small> <Info term="gameScript" /></h2>
+    <h2 className="parlay-h">Game script{league === "nfl" ? " and roles" : ""} <small>from the {league === "nhl" ? "moneyline" : "spread"} and total{league === "nfl" ? ", and each team's last 5 games" : ""}</small> <Info term={league === "nhl" ? "gameScriptNhl" : "gameScript"} /></h2>
   );
   if (part === "rundown") return <Rundown gameId={gameId} league={league} ml={ml} picks={picks} weather={weather} />;
   const rundown = (sentences: string[]) => part === "all" && sentences.length > 0 && (
@@ -83,17 +83,19 @@ export default function GameContext({ gameId, league, onSelect, ml, picks, weath
   const teams = q.data.teams;
   const said = gameRundown({ league, ml, ctx: q.data, picks, weather });
   const line = impliedLine(teams);
-  if (!line && !teams.some((t) => t.players.length)) return (
+  const lineName = league === "nhl" ? "total" : "spread or total";
+  const implied = league === "nhl" ? "goals" : "points";
+  if (!line && !teams.some((t) => t.players.length || (league === "nhl" && t.script.length))) return (
     <section id="go-ctx" className="go-sec">{head}{rundown(said)}
-      <EmptyState compact title="No spread or total for this game yet">Implied points and the script read show once the books post a line.</EmptyState>
+      <EmptyState compact title={`No ${lineName} for this game yet`}>Implied {implied} and the script read show once the books post a line.</EmptyState>
     </section>
   );
   return (
     <section id="go-ctx" className={`go-sec${q.isRefetching ? " refreshing" : ""}`} aria-busy={q.isRefetching}>
       {head}
       {rundown(said)}
-      {!line && <p className="mut board-note">No spread or total yet, so no implied points: they show once the books post a line.</p>}
-      {league === "nba" ? (
+      {!line && <p className="mut board-note">No {lineName} yet, so no implied {implied}: they show once the books post a line.</p>}
+      {league !== "nfl" ? (
         <div className="card ctx-team">
           <header className="ctx-h ctx-both">
             {teams.map((t) => (
