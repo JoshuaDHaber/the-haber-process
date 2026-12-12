@@ -4,6 +4,7 @@ CSV columns: player,market,line,over_odds,under_odds,book   (market: rush or rec
 """
 import os
 import re
+import unicodedata
 import time
 from functools import lru_cache
 import numpy as np
@@ -37,7 +38,9 @@ TEAM_NAMES = {
 
 @lru_cache(maxsize=20000)   # called on every quote of every request; a slate has only a few hundred names
 def norm(name):
-    n = re.sub(r"[.'’]", "", str(name).lower())
+    # accents off first (a book's "Tim Stützle" is ESPN's "Tim Stutzle"), or the letter would turn into a space below
+    n = unicodedata.normalize("NFKD", str(name)).encode("ascii", "ignore").decode()
+    n = re.sub(r"[.'’]", "", n.lower())
     n = re.sub(r"\b(jr|sr|ii|iii|iv|v)\b", "", n)
     return " ".join(re.sub(r"[^a-z ]", " ", n).split())
 
