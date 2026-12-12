@@ -6,7 +6,7 @@ import { gameStatusCounts } from "./Injuries";
 import { favored } from "./Moneylines";
 import { blowoutAt } from "./Blowout";
 import TeamLogo from "./TeamLogo";
-import { getLeague } from "../league";
+import { gameTeams, getLeague, leagueOfGame } from "../league";
 import { matchupColors, shadeVars } from "../teams";
 import { BookName } from "./BookBadge";
 import { FavStar, InjuryIcon, WeatherIcon } from "./icons";
@@ -44,7 +44,7 @@ function weatherBit(g: Game): ReactNode {
 }
 
 function Tile({ g, picks, ml, injuries, onOpen, favs }: { g: Game; picks: Pick[]; ml?: MoneylineGame; injuries?: InjuryReport; onOpen: Props["onOpen"]; favs: string[] }) {
-  const [, , away, home] = g.game_id.split("_");
+  const [away, home] = gameTeams(g.game_id);
   const top = picks[0];
   const inj = injuries ? gameStatusCounts([...(injuries.teams[away] ?? []), ...(injuries.teams[home] ?? [])]) : null;
   const injText = inj && [inj.out && `${inj.out} out`, inj.doubtful && `${inj.doubtful} doubtful`, inj.questionable && `${inj.questionable} questionable`, inj.dayToDay && `${inj.dayToDay} day-to-day`].filter(Boolean).join(" · ");
@@ -53,12 +53,13 @@ function Tile({ g, picks, ml, injuries, onOpen, favs }: { g: Game; picks: Pick[]
   const blow = blowoutAt(ml);
   const [awayColor, homeColor] = matchupColors(away, home);
   const fav = (team: string) => favs.includes(team) && <span className="gt-fav" title="Your team" aria-label="Your team"><FavStar on size={14} /></span>;
+  const longRecords = leagueOfGame(g.game_id) === "nhl";   // hockey's W-L-OTL; an NFL tie keeps the usual layout
   const rec = (team: string, at: "home" | "road") => {
     const r = g.records?.[team];
     return r && <span className="gt-rec" title={`${r.overall} this season${r[at] ? ` · ${r[at]} ${at === "home" ? "at home" : "on the road"}` : ""}`}>{r.overall}</span>;
   };
   return (
-    <a className="gt" style={{ viewTransitionName: gameTransitionName(g.game_id) } as CSSProperties} href={`#game=${encodeURIComponent(g.game_id)}`} onClick={routeClick(() => onOpen(g.game_id))} aria-label={`Open ${g.label}`}>
+    <a className={`gt${longRecords ? " gt-long" : ""}`} style={{ viewTransitionName: gameTransitionName(g.game_id) } as CSSProperties} href={`#game=${encodeURIComponent(g.game_id)}`} onClick={routeClick(() => onOpen(g.game_id))} aria-label={`Open ${g.label}`}>
       <span className="gt-top"><span>{kickoff(g.gameday, g.gametime)}</span>{wx && <span>{wx}</span>}</span>
       <span className="gt-match">
         <span className="gt-team"><TeamLogo team={away} /><span><span className="gt-abbr">{fav(away)}<b>{away}</b>{rec(away, "road")}</span>{a && <small>{pct(a.prob, 0)}</small>}</span></span>
@@ -79,7 +80,7 @@ function Tile({ g, picks, ml, injuries, onOpen, favs }: { g: Game; picks: Pick[]
       </span>
       <span className="gt-foot">
         <span>{picks.length ? `${picks.length} +EV prop${picks.length === 1 ? "" : "s"}` : ""}</span>
-        <span>{inj == null ? "" : injText ? <span className="with-icon"><InjuryIcon size={14} stroke={1.75} aria-hidden />{injText}</span> : getLeague() === "nba" ? "No injuries listed" : "No game statuses yet"}</span>
+        <span>{inj == null ? "" : injText ? <span className="with-icon"><InjuryIcon size={14} stroke={1.75} aria-hidden />{injText}</span> : getLeague() !== "nfl" ? "No injuries listed" : "No game statuses yet"}</span>
       </span>
       <span className="gt-go">Game overview →</span>
     </a>
@@ -104,7 +105,7 @@ function NextWeek({ games, byes = [] }: { games: Game[]; byes?: Props["nextByes"
             <h3>{dayName(d)}</h3>
             <ul>
               {gs.map((g) => {
-                const [, , away, home] = g.game_id.split("_");
+                const [away, home] = gameTeams(g.game_id);
                 return (
                   <li key={g.game_id}>
                     <span className="nw-time mut">{g.gametime ? kickoff(g.gameday, g.gametime).replace(/^\S+\s/, "") : ""}</span>
@@ -139,7 +140,7 @@ export default function Games({ games, nextGames = [], nextByes = [], picks, mon
     <EmptyState icon={IconCalendarOff} title="No games on the slate yet">They appear after the next scheduled update{nextUpdate ? `, ${localWhen(nextUpdate)}` : ""}.</EmptyState>
     {nextGames.length > 0 && <NextWeek games={nextGames} byes={nextByes} />}
   </>;
-  const nba = getLeague() === "nba";
+  const nba = getLeague() !== "nfl";   // a daily league: the next two dates, not a week
   const byGame = new Map<string, Pick[]>();
   for (const p of [...picks].filter((p) => !p.flagged).sort((x, y) => y.ev - x.ev)) byGame.set(p.game_id, [...(byGame.get(p.game_id) ?? []), p]);
   const mlByGame = new Map(moneylines.map((m) => [m.game_id, m]));

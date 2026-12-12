@@ -20,7 +20,7 @@ import Tick from "./Tick";
 
 /** Per league: the leads an early-win promo might ask for, FanDuel's own (backend nba/lead.THRESHOLD, engine/early_win.THRESHOLD),
  *  and how far back the largest leads the chances are fitted on go. NFL leads under 14 run high (touchdowns jump the score by 7). */
-const LEAD_SETUP: Record<League, { leads: number[]; fanduel: number; since: string; news: string }> = {
+const LEAD_SETUP: Record<Exclude<League, "nhl">, { leads: number[]; fanduel: number; since: string; news: string }> = {
   nba: { leads: [5, 8, 10, 12, 15], fanduel: 10, since: "2018-19", news: "an injury or rest day" },
   nfl: { leads: [14, 17, 21], fanduel: 17, since: "2018", news: "an injury or a quarterback change" },
 };
@@ -40,7 +40,8 @@ function SeasonRecord({ s }: { s: MoneylineSide }) {
  *  the lead or a win) and that bet's EV at the board's book, best first. */
 export default function TokenBoard({ book, marketWeight, gameIds, pills, nextUpdate }: { book: string; marketWeight: number | null; gameIds: string[]; pills: ReactNode; nextUpdate?: string | null }) {
   const { league } = useLeague();
-  const { leads, fanduel, since, news } = LEAD_SETUP[league];
+  // hockey has no early-win tokens (the NHL shows no Promos page)
+  const { leads, fanduel, since, news } = LEAD_SETUP[league === "nhl" ? "nba" : league];
   const [lead, setLead] = useState<number>(fanduel);
   const q = useQuery({ queryKey: ["moneylines", book, marketWeight, lead], queryFn: () => api.moneylines(book, marketWeight, lead), placeholderData: (p) => p });
   const slate = useMemo(() => (q.data ?? []).filter((g) => gameIds.includes(g.game_id)), [q.data, gameIds]);

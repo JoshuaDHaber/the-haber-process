@@ -1,12 +1,12 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Bar, BarChart, CartesianGrid, Cell as BarCell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { api, type Kind } from "../api";
+import { api, kindLeague, type Kind } from "../api";
 import { useAuth } from "../auth";
 import { useBetSlip } from "../BetSlipContext";
 import { MAX_FAV_PLAYERS, toggleFavPlayer, useFavorites } from "../favorites";
 import { getLeague } from "../league";
-import { DOUBLE_NEED, isDouble, isYesNo, KIND_LABEL, KIND_SHORT, effText, fmtEdge, fmtProj, fmtSd, isCount, isNba, matchup, pct, playLabel,
+import { DOUBLE_NEED, isDouble, isYesNo, KIND_LABEL, KIND_SHORT, effText, fmtEdge, fmtProj, fmtSd, isCount, isPerMinute, matchup, pct, playLabel,
   timeAgo, unit, volLabel, weatherText, wxEffect } from "../format";
 import { hitRate, hitSplits, hits, seasonStarts, withGaps, type LogBar } from "../gameLog";
 import { useOverflowFade } from "../useOverflowFade";
@@ -55,15 +55,18 @@ export default function PlayerDrawer({ playerId, initialKind, pick, marketWeight
   // market tabs: the one opened first, then the rest by their best price's EV (a + marks a market with a +EV price somewhere)
   const bestEv = (k: Kind) => Math.max(-1, ...(data?.picks ?? []).filter((p) => p.kind === k).map((p) => p.ev));
   const kinds = useMemo(() => {
-    const all = (data?.projections ?? []).map((p) => p.kind);
+    // once per market: a player on both slate dates (an NBA or NHL back-to-back) has a projection for each game, and the
+    // drawer shows the earlier one
+    const all = [...new Set((data?.projections ?? []).map((p) => p.kind))];
     const rest = all.filter((k) => k !== initialKind).sort((a, b) => bestEv(b) - bestEv(a));
     return all.includes(initialKind) ? [initialKind, ...rest] : rest;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, initialKind]);
 
   // the same ladder the table shows (so it follows the sportsbook filter) gives the chart its main lines and the drawer its verdict
-  // the season's base rate for posted lines in each market: changes once a week (NFL) or a day (NBA), when games are graded
-  const baseRates = useQuery({ queryKey: ["base-rates", isNba(initialKind)], queryFn: () => api.baseRates(isNba(initialKind)), staleTime: 60 * 60_000 });
+  // the season's base rate for posted lines in each market: changes once a week (NFL) or a day (NBA, NHL), when games are graded
+  const league = kindLeague(initialKind);
+  const baseRates = useQuery({ queryKey: ["base-rates", league], queryFn: () => api.baseRates(league), staleTime: 60 * 60_000 });
   const ladder = useQuery({ queryKey: ["ladder", playerId, kind, ODDS_RANGE, marketWeight], queryFn: () => api.lines(playerId, kind, ODDS_RANGE, marketWeight) });
   const yesNo = isYesNo(kind);
   const quotes = ladder.data?.quotes ?? [];
@@ -154,7 +157,7 @@ export default function PlayerDrawer({ playerId, initialKind, pick, marketWeight
                   <div><span className="mut">Edge</span><b className={marketYes == null ? "" : proj.mu > marketYes ? "pos" : "neg"}>{marketYes != null ? fmtEdge(kind, (proj.mu - marketYes) * 100) : "–"}</b></div>
                   {isDouble(kind)
                     ? <div><span className="mut">Needs</span><b>{DOUBLE_NEED[kind]} stats at 10+</b></div>
-                    : <div><span className="mut">Expected TDs</span><b>{proj.eff.toFixed(2)}</b></div>}
+                    : <div><span className="mut">{kind === "ags" ? "Expected goals" : "Expected TDs"}</span><b>{proj.eff.toFixed(2)}</b></div>}
                 </>
               ) : (
                 <>
@@ -168,25 +171,26 @@ export default function PlayerDrawer({ playerId, initialKind, pick, marketWeight
             </div>
             {(yesNo || proj.thin) && <p className="model-details mut">
               {isDouble(kind) ? <>Expected stats at 10+ <b>{proj.eff.toFixed(2)}</b> · Minutes <b>{proj.vol.toFixed(1)}</b></>
+                : kind === "ags" ? <>Time on ice <b>{proj.vol.toFixed(1)}</b> min · Expected goals <b>{proj.eff.toFixed(2)}</b></>
                 : yesNo ? <>Touches <b>{proj.vol.toFixed(1)}</b> · TDs per touch <b>{(proj.eff / Math.max(proj.vol, 0.1)).toFixed(3)}</b></>
                 : <>Std dev <b>{fmtSd(kind, proj.sd)}</b> · {volLabel(kind)} <b>{proj.vol.toFixed(1)}</b> · {effText(kind, proj.eff)[0]} <b>{effText(kind, proj.eff)[1]}</b></>}
             </p>}
-            {!proj.thin && <WhyPanel kind={kind} proj={proj} play={play} curveWeight={boardRow && picked === play ? boardRow.w ?? ladder.data?.w : ladder.data?.w} nba={isNba(kind)}
+            {!proj.thin && <WhyPanel kind={kind} proj={proj} play={play} curveWeight={boardRow && picked === play ? boardRow.w ?? ladder.data?.w : ladder.data?.w} nba={isPerMinute(kind)}
               form={hitLine != null ? recentForm(hitSplits(allLogs, side, hitLine, { opp: proj.opp, home: proj.home })) : null} />}
 
             {hitLine != null && (
               <HitSplits kind={kind} logs={allLogs} side={side} line={hitLine} opp={proj.opp} home={proj.home} modelChance={play ? play.q.p_model ?? play.q.prob : null}
                 base={yesNo ? null : baseRateFor(baseRates.data, kind, proj.pos)} />
             )}
-            {!isNba(kind) && <VsDefense playerId={data.player_id} kind={kind} pos={proj.pos} opp={proj.opp} slot={proj.dvp_slot} />}
+            {!isPerMinute(kind) && <VsDefense playerId={data.player_id} kind={kind} pos={proj.pos} opp={proj.opp} slot={proj.dvp_slot} />}
             <h3 className="log-h">
-              Last {rate?.n ?? bars.filter((b) => !b.missed).length} games · {isDouble(kind) ? "stats in double figures" : kind === "ftd" ? "scored the first TD" : yesNo ? "touchdowns scored" : KIND_LABEL[kind]}
+              Last {rate?.n ?? bars.filter((b) => !b.missed).length} games · {isDouble(kind) ? "stats in double figures" : kind === "ftd" ? "scored the first TD" : kind === "ags" ? "goals scored" : yesNo ? "touchdowns scored" : KIND_LABEL[kind]}
               {rate && rate.n > 0 && <span className="hit-sum">{playLabel(kind, side, hitLine!)} in <b>{rate.hit} of {rate.n}</b></span>}
             </h3>
             <div className="chart-key mut" aria-hidden>
               {hitLine != null && <><span><i className="k-hit" />{playLabel(kind, side, hitLine)}</span><span><i className="k-miss" />didn't hit</span></>}
               {!yesNo && <span><i className="k-proj" />proj {fmtProj(kind, proj.mu)}</span>}
-              {kind === "td" && <span><i className="k-proj" />expected {proj.eff.toFixed(2)}</span>}
+              {(kind === "td" || kind === "ags") && <span><i className="k-proj" />expected {proj.eff.toFixed(2)}</span>}
               {lines.length > 0 && <span><i className="k-line" />line {lines.join(" / ")}</span>}
             </div>
             <div className="chart" onClick={tapChart}>
@@ -197,7 +201,7 @@ export default function PlayerDrawer({ playerId, initialKind, pick, marketWeight
                     tick={(p: { x: number; y: number; payload: { value: string } }) => <LogTick {...p} bar={byLabel.get(p.payload.value)} compact={narrow() && bars.length > 10} />} />
                   <YAxis tick={{ fontSize: 11, fill: "var(--mut)" }} allowDecimals={!isCount(kind) && !yesNo} />
                   <Tooltip active={coarse() ? tip : undefined} cursor={{ fill: "var(--chip)" }}
-                    formatter={(v: number) => (isDouble(kind) ? [`${v}`, "Stats at 10+"] : isNba(kind) ? [`${v}`, KIND_LABEL[kind]] : kind === "ftd" ? [v ? "Yes" : "No", "First TD"] : yesNo ? [`${v}`, "TDs"] : kind === "ptd" ? [`${v}`, "Passing TDs"] : isCount(kind) ? [`${v}`, "Receptions"] : [`${v} yds`, kind === "lng" || kind === "rlng" ? "Longest" : "Yards"])}
+                    formatter={(v: number) => (isDouble(kind) ? [`${v}`, "Stats at 10+"] : isPerMinute(kind) && kind !== "ags" ? [`${v}`, KIND_LABEL[kind]] : kind === "ags" ? [`${v}`, "Goals"] : kind === "ftd" ? [v ? "Yes" : "No", "First TD"] : yesNo ? [`${v}`, "TDs"] : kind === "ptd" ? [`${v}`, "Passing TDs"] : isCount(kind) ? [`${v}`, "Receptions"] : [`${v} yds`, kind === "lng" || kind === "rlng" ? "Longest" : "Yards"])}
                     labelFormatter={(l: string) => { const b = byLabel.get(l); return b?.missed ? `${l}: no game (bye, injury or inactive)` : `${l}${b?.opp ? ` vs ${b.opp}` : ""}`; }}
                     contentStyle={{ background: "var(--card)", border: "1px solid var(--line)", color: "var(--ink)" }} />
                   {seasonStarts(bars).map((b) => (
@@ -211,7 +215,7 @@ export default function PlayerDrawer({ playerId, initialKind, pick, marketWeight
                     })}
                   </Bar>
                   {!yesNo && <ReferenceLine y={proj.mu} stroke="var(--acc2)" strokeDasharray="5 3" />}
-                  {kind === "td" && <ReferenceLine y={proj.eff} stroke="var(--acc2)" strokeDasharray="5 3" />}
+                  {(kind === "td" || kind === "ags") && <ReferenceLine y={proj.eff} stroke="var(--acc2)" strokeDasharray="5 3" />}
                   {lines.map((l) => <ReferenceLine key={l} y={l} stroke="var(--bad)" strokeDasharray="2 3" />)}
                 </BarChart>
               </ResponsiveContainer>

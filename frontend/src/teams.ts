@@ -23,19 +23,31 @@ const NBA_TEAMS: Record<string, [string, string]> = {
   POR: ["#E03A3E", "#000000"], SAC: ["#5A2D81", "#6A7A82"], SA: ["#000000", "#C4CED4"], TOR: ["#D91244", "#000000"],
   UTAH: ["#4E008E", "#79A3DC"], WSH: ["#E31837", "#002B5C"],
 };
-/** The current league's colors (NFL and NBA abbreviations overlap: DAL, DEN, DET, MIA, ...). */
-const colors = () => (getLeague() === "nba" ? NBA_TEAMS : TEAMS);
+/** NHL team colors, keyed by ESPN's abbreviations (the NHL feed's); from ESPN's team list. */
+const NHL_TEAMS: Record<string, [string, string]> = {
+  ANA: ["#FC4C02", "#000000"], BOS: ["#231F20", "#FDB71A"], BUF: ["#00468B", "#FDB71A"], CGY: ["#DD1A32", "#000000"],
+  CAR: ["#E30426", "#000000"], CHI: ["#E31937", "#000000"], COL: ["#860038", "#005EA3"], CBJ: ["#002D62", "#E31937"],
+  DAL: ["#20864C", "#000000"], DET: ["#E30526", "#FFFFFF"], EDM: ["#00205B", "#FF4C00"], FLA: ["#E51937", "#002D62"],
+  LA: ["#121212", "#A2AAAD"], MIN: ["#124734", "#AE122A"], MTL: ["#C41230", "#013A81"], NSH: ["#FDBA31", "#002D62"],
+  NJ: ["#E30B2B", "#000000"], NYI: ["#00529B", "#F47D31"], NYR: ["#0056AE", "#E51937"], OTT: ["#DD1A32", "#B79257"],
+  PHI: ["#FE5823", "#000000"], PIT: ["#000000", "#FDB71A"], SJ: ["#00788A", "#070707"], SEA: ["#000D33", "#A3DCE4"],
+  STL: ["#0070B9", "#FDB71A"], TB: ["#003E7E", "#FFFFFF"], TOR: ["#003E7E", "#FFFFFF"], UTAH: ["#000000", "#7AB2E1"],
+  VAN: ["#003E7E", "#00843D"], VGK: ["#B4975A", "#344043"], WSH: ["#D71830", "#0B1F41"], WPG: ["#002D62", "#C41230"],
+};
+const BY_LEAGUE: Record<League, Record<string, [string, string]>> = { nfl: TEAMS, nba: NBA_TEAMS, nhl: NHL_TEAMS };
+/** The current league's colors (the leagues' abbreviations overlap: DAL, DEN, DET, MIA, ...). */
+const colors = () => BY_LEAGUE[getLeague()];
 /** ESPN's file names where they differ from nflverse's abbreviations. */
 const ESPN_SLUG: Record<string, string> = { LA: "lar", WAS: "wsh" };
 
 /** Every team in a league, alphabetical by abbreviation (the favorite-team picker). */
-export const teamsOf = (league: League) => Object.keys(league === "nba" ? NBA_TEAMS : TEAMS).sort();
+export const teamsOf = (league: League) => Object.keys(BY_LEAGUE[league]).sort();
 
 /** A team's logo from ESPN, scaled down by ESPN's image service to `px` (pass about twice the shown size, for sharp
  *  screens): the original files are 500 px, ~40 KB each, against ~4 KB at 80 px. Sizes snap to a few so every logo of
  *  a size shares one cached file. */
 export const teamLogo = (team: string, league: League = getLeague(), px = 80) => {
-  const file = league === "nba" ? (team in NBA_TEAMS ? `nba/500/${team.toLowerCase()}` : null)
+  const file = league !== "nfl" ? (team in BY_LEAGUE[league] ? `${league}/500/${team.toLowerCase()}` : null)
     : team in TEAMS ? `nfl/500/${ESPN_SLUG[team] ?? team.toLowerCase()}` : null;
   if (!file) return null;
   const w = LOGO_SIZES.find((s) => s >= px);
@@ -52,27 +64,42 @@ export function luminance(hex: string): number {
 const distance = (a: string, b: string) => { const [x, y] = [rgb(a), rgb(b)]; return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
 /** Below this, two colors read as the same team next to each other (navy vs navy). */
 const CLASH = 90;
+/** Below this, two bars read as one color even when neither team has another to switch to. */
+const SAME = 50;
 /** Darker than this disappears on the dark theme's navy cards. */
 const TOO_DARK = 0.03;
+/** Lighter than this disappears on the light theme's white cards (DET, TB and TOR's white secondaries). */
+const TOO_LIGHT = 0.8;
 
 export interface TeamShade { light: string; dark: string; ink: string; inkDark: string }
-const shade = (light: string, dark: string): TeamShade => ({ light, dark, ink: luminance(light) > 0.45 ? "#101820" : "#fff", inkDark: luminance(dark) > 0.45 ? "#101820" : "#fff" });
+/** White text on a bar color unless it would fall under 3:1 (luminance above 0.30: VGK's gold, the grey fallback, light blues). */
+const ink = (c: string) => (luminance(c) > 0.3 ? "#101820" : "#fff");
+const shade = (light: string, dark: string): TeamShade => ({ light, dark, ink: ink(light), inkDark: ink(dark) });
 const FALLBACK: [string, string] = ["#5b6472", "#9aa3b2"];
 
 /**
  * Each side's bar color in light and dark themes, plus a readable text color on it. The home team switches to its secondary color when the two
- * primaries would look alike, and a near-black color is swapped for the secondary on the dark theme.
+ * primaries would look alike, a near-black color is swapped for the secondary on the dark theme, and a near-white one never
+ * stands in on the light theme.
  */
 export function matchupColors(away: string, home: string): [TeamShade, TeamShade] {
   const [a1, a2] = colors()[away] ?? FALLBACK;
   const [h1, h2] = colors()[home] ?? FALLBACK;
   const pick = (first: string, second: string, other: string) => (distance(first, other) < CLASH && distance(second, other) >= CLASH ? second : first);
   const darkOf = (c: string, alt: string) => (luminance(c) < TOO_DARK ? alt : c);
+  const lightOf = (c: string, alt: string) => (luminance(c) > TOO_LIGHT ? alt : c);
+  const aLight = lightOf(a1, a2);
   const aDark = darkOf(a1, a2);
-  const hLight = pick(h1, h2, a1);
+  const usual = pick(h1, h2, a1);
+  // a near-white pick (DET, TB, TOR's secondary) vanishes on the light theme; when the primary is the only other choice and
+  // it clashes, the home side goes neutral grey rather than matching the away team
+  const hLight = luminance(usual) <= TOO_LIGHT ? usual : lightOf(h1, h2);
   // on the dark theme a clash never switches to a near-black secondary (ATL next to CHI would turn invisible)
   const hDark = pick(darkOf(h1, h2), darkOf(h2, h1), aDark);
-  return [shade(a1, aDark), shade(hLight, hDark)];
+  // still all but the same color as the away side (two reds, two navies): the home side goes to whichever neutral grey stands apart
+  const apart = (c: string, other: string) => (distance(c, other) >= SAME ? c
+    : [...FALLBACK].sort((x, y) => distance(y, other) - distance(x, other))[0]);
+  return [shade(aLight, aDark), shade(apart(hLight, aLight), apart(hDark, aDark))];
 }
 
 /** CSS custom properties for one side of a team-colored bar (see .tbar in styles.css). */

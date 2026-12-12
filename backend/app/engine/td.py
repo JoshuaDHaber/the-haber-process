@@ -25,12 +25,13 @@ TD_ASSUMED_HOLD = 0.10  # books post anytime-TD as a lone "Yes" price; this stri
 # much on the market's chance, whatever the "trust market" slider says.
 TD_MIN_MARKET_WEIGHT = 0.6
 # markets posted as a "Yes" price per player, some books adding "No" (stored as an Over 0.5); mu is a probability.
-# NBA double- and triple-doubles too (nba/model.py)
-YES_NO = ("td", "ftd", "dd", "tpl")
+# NBA double- and triple-doubles and the NHL's anytime goalscorer too (nba/model.py, nhl/model.py)
+YES_NO = ("td", "ftd", "dd", "tpl", "ags")
 # the least a yes/no play leans on the market's chance, by market. The NBA's double- and triple-double models are
 # calibrated in their backtest but never tested against posted prices, and on long shots (+2500) a point or two of
 # disagreement reads as a huge EV, so they lean on the market as much as anytime TD does
-MIN_MARKET_WEIGHT = {"td": TD_MIN_MARKET_WEIGHT, "ftd": TD_MIN_MARKET_WEIGHT, "dd": TD_MIN_MARKET_WEIGHT, "tpl": TD_MIN_MARKET_WEIGHT}
+MIN_MARKET_WEIGHT = {"td": TD_MIN_MARKET_WEIGHT, "ftd": TD_MIN_MARKET_WEIGHT, "dd": TD_MIN_MARKET_WEIGHT, "tpl": TD_MIN_MARKET_WEIGHT,
+                     "ags": TD_MIN_MARKET_WEIGHT}   # the NHL's anytime goalscorer: calibrated in its backtest, untested on prices
 # touchdowns of every kind (rushing, receiving, defense and returns) per point scored: 2022-26 regular seasons, 2.49 a
 # team-game at 22.45 points
 TDS_PER_POINT = 0.111
@@ -40,6 +41,8 @@ FTD_ASSUMED_HOLD = 0.25
 # NBA double- and triple-double Yes prices: guesses too; long-shot triple-double prices carry the bigger margin
 DD_ASSUMED_HOLD = 0.10
 TPL_ASSUMED_HOLD = 0.20
+# NHL anytime goalscorer Yes prices: a guess like anytime TD's, a little higher for a market of 30+ long prices a game
+AGS_ASSUMED_HOLD = 0.12
 _COLS = {"rush": ("carries", "rushing_tds"), "rec": ("targets", "receiving_tds")}
 
 

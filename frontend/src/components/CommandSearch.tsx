@@ -23,7 +23,7 @@ interface Item { id: string; kind: "page" | "game" | "player"; label: string; su
 
 /** The market a player's drawer opens on from search: his position's main one (the drawer lists the rest). */
 const kindFor = (league: League, pos: string): Kind =>
-  league === "nba" ? "pts" : pos === "QB" ? "pass" : pos === "RB" || pos === "FB" ? "rush" : "rec";
+  league === "nba" ? "pts" : league === "nhl" ? "sog" : pos === "QB" ? "pass" : pos === "RB" || pos === "FB" ? "rush" : "rec";
 
 /** "⌘" on Apple devices, "Ctrl " elsewhere, for the shortcut hints. */
 export const MOD = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl ";
@@ -75,7 +75,7 @@ export default function CommandSearch({ league, pages, games, onGame, onPlayer }
     const hits = q.trim().length >= 2 ? players.data ?? [] : [];
     // players with a projection this week first: they're the ones with a drawer full of numbers
     const playerItems: Item[] = rank(hits, q, (h) => `${h.name} ${h.team}`, 20).sort((a, b) => Number(b.projected) - Number(a.projected)).slice(0, 8)
-      .map((h) => ({ id: `player-${h.player_id}`, kind: "player", label: h.name, sub: `${h.pos} · ${h.team}${h.projected ? "" : league === "nba" ? " · not on this slate" : " · no projection this week"}`,
+      .map((h) => ({ id: `player-${h.player_id}`, kind: "player", label: h.name, sub: `${h.pos} · ${h.team}${h.projected ? "" : league !== "nfl" ? " · not on this slate" : " · no projection this week"}`,
         run: close(() => onPlayer(h.player_id, kindFor(league, h.pos))) }));
     return [pageItems, gameItems, playerItems].filter((g) => g.length);
   }, [pages, games, q, players.data, league, onGame, onPlayer]);
@@ -105,7 +105,7 @@ export default function CommandSearch({ league, pages, games, onGame, onPlayer }
       <div className="cmdk-box">
         <label className="cmdk-field">
           <IconSearch size={18} aria-hidden />
-          <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={keys} placeholder={`Search players, games and pages${league === "nba" ? " (NBA)" : ""}`}
+          <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={keys} placeholder={`Search players, games and pages${league !== "nfl" ? ` (${league.toUpperCase()})` : ""}`}
             role="combobox" aria-expanded={items.length > 0} aria-controls={listId} aria-autocomplete="list"
             aria-activedescendant={items.length ? `${listId}-${at}` : undefined} autoComplete="off" spellCheck={false} />
           <kbd className="cmdk-esc" aria-hidden>esc</kbd>

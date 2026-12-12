@@ -3,16 +3,23 @@ import type { GameWeather, Kind } from "./api";
 export const KIND_LABEL: Record<Kind, string> = {
   rush: "Rushing yds", rec: "Receiving yds", pass: "Passing yds", rr: "Rush+Rec yds", td: "Anytime TD", recs: "Receptions",
   ptd: "Passing TDs", lng: "Longest reception", rlng: "Longest rush", ftd: "First TD scorer", pts: "Points", reb: "Rebounds", ast: "Assists", threes: "3-pointers made",
-  pra: "Pts+Reb+Ast", pr: "Pts+Reb", pa: "Pts+Ast", stl: "Steals", blk: "Blocks", dd: "Double-double", tpl: "Triple-double", ml: "Moneyline",
+  pra: "Pts+Reb+Ast", pr: "Pts+Reb", pa: "Pts+Ast", stl: "Steals", blk: "Blocks", dd: "Double-double", tpl: "Triple-double",
+  sog: "Shots on goal", hpts: "Points", hast: "Assists", ags: "Anytime goal", ml: "Moneyline",
 };
 export const KIND_SHORT: Record<Kind, string> = { rush: "Rushing", rec: "Receiving", pass: "Passing", rr: "Rush+Rec", td: "Anytime TD", recs: "Receptions",
   ptd: "Passing TDs", lng: "Longest rec", rlng: "Longest rush", ftd: "First TD", pts: "Points", reb: "Rebounds", ast: "Assists", threes: "Threes",
-  pra: "PRA", pr: "PR", pa: "PA", stl: "Steals", blk: "Blocks", dd: "Double-double", tpl: "Triple-double", ml: "Moneyline" };
+  pra: "PRA", pr: "PR", pa: "PA", stl: "Steals", blk: "Blocks", dd: "Double-double", tpl: "Triple-double",
+  sog: "Shots", hpts: "Points", hast: "Assists", ags: "Anytime goal", ml: "Moneyline" };
 /** The NBA's markets: projected minutes x a per-minute rate. */
 export const NBA_KINDS = ["pts", "reb", "ast", "threes", "pra", "pr", "pa", "stl", "blk", "dd", "tpl"] as const;
 export const isNba = (kind: Kind) => (NBA_KINDS as readonly Kind[]).includes(kind);
-/** Touchdown markets: a lone "Yes" price per player (stored as an over 0.5), and mu is the chance. */
-export const isYesNo = (kind?: Kind | "all") => kind === "td" || kind === "ftd" || isDouble(kind);
+/** The NHL's markets: projected time on ice x a per-minute rate (anytime goal: the chance of one or more). */
+export const NHL_KINDS = ["sog", "hpts", "hast", "ags"] as const;
+export const isNhl = (kind: Kind) => (NHL_KINDS as readonly Kind[]).includes(kind);
+/** The daily leagues' markets (NBA and NHL): playing time x a per-minute rate, rather than the NFL's volume x efficiency. */
+export const isPerMinute = (kind: Kind) => isNba(kind) || isNhl(kind);
+/** Yes/no markets (touchdowns, anytime goal, doubles): a lone "Yes" price per player (stored as an over 0.5), and mu is the chance. */
+export const isYesNo = (kind?: Kind | "all") => kind === "td" || kind === "ftd" || kind === "ags" || isDouble(kind);
 /** NBA double- and triple-doubles: yes/no, and how many stats must reach double figures. */
 export const DOUBLE_NEED: Partial<Record<Kind, number>> = { dd: 2, tpl: 3 };
 export const isDouble = (kind?: Kind | "all") => kind === "dd" || kind === "tpl";
@@ -36,6 +43,8 @@ export const NBA_COMBOS: MarketGroup = { label: "Combos", icon: "pra", kinds: ["
 export const NBA_DEFENSE: MarketGroup = { label: "Defense", icon: "stl", kinds: ["stl", "blk"] };
 /** The NBA market picker's top row. */
 export const NBA_MARKET_TABS: (Kind | "all" | MarketGroup)[] = ["all", "pts", "reb", "ast", "threes", NBA_COMBOS, NBA_DEFENSE];
+/** The NHL market picker's top row. */
+export const NHL_MARKET_TABS: (Kind | "all" | MarketGroup)[] = ["all", "sog", "hpts", "hast", "ags"];
 /** The group a market belongs to, if any. */
 export const groupOf = (kind: Kind | "all") => [...PROJ_GROUPS, NBA_COMBOS, NBA_DEFENSE].find((g) => (g.kinds as string[]).includes(kind));
 /** A market's name inside its group's sub tab. */
@@ -47,13 +56,15 @@ export const marketLabel = (k: string) => (k === "ml" ? "Moneyline" : KIND_LABEL
 /** Receptions are counted in catches (small numbers, so one decimal); the other over/under markets in yards. */
 export const isCount = (kind: Kind) => kind === "recs";
 /** Markets counted in small whole numbers (catches, passing TDs) show one decimal; yardage none. */
-export const decimals = (kind: Kind) => (kind === "recs" || kind === "ptd" || isNba(kind) ? 1 : 0);
-export const unit = (kind: Kind) => (kind === "threes" ? "3PM" : kind === "stl" || kind === "blk" ? kind.toUpperCase() : isNba(kind) ? (kind.startsWith("p") && kind !== "pts" ? kind.toUpperCase() : kind) : isCount(kind) ? "rec" : kind === "ptd" ? "TD" : "yds");
+export const decimals = (kind: Kind) => (kind === "hpts" || kind === "hast" ? 2 : kind === "recs" || kind === "ptd" || isPerMinute(kind) ? 1 : 0);
+export const unit = (kind: Kind) => (kind === "sog" ? "SOG" : kind === "hpts" ? "pts" : kind === "hast" ? "ast" : kind === "ags" ? "goals" : kind === "threes" ? "3PM" : kind === "stl" || kind === "blk" ? kind.toUpperCase() : isNba(kind) ? (kind.startsWith("p") && kind !== "pts" ? kind.toUpperCase() : kind) : isCount(kind) ? "rec" : kind === "ptd" ? "TD" : "yds");
 /** What a projection's volume is: carries / targets / attempts, for longest reception the expected catches, for the NBA minutes. */
-export const volLabel = (kind: Kind) => (isNba(kind) ? "Minutes" : isCount(kind) ? "Targets" : kind === "ptd" ? "Attempts" : kind === "lng" ? "Catches" : kind === "rlng" ? "Carries" : "Volume");
+export const volLabel = (kind: Kind) => (isNhl(kind) ? "Time on ice" : isNba(kind) ? "Minutes" : isCount(kind) ? "Targets" : kind === "ptd" ? "Attempts" : kind === "lng" ? "Catches" : kind === "rlng" ? "Carries" : "Volume");
 /** A projection's efficiency, labelled: catch rate, TD rate, yards per catch, yards per attempt, or (NBA) per 36 minutes. */
 export const effText = (kind: Kind, eff: number): [string, string] =>
-  isNba(kind) ? ["Per 36 min", (eff * 36).toFixed(1)]
+  kind === "ags" ? ["Expected goals", eff.toFixed(2)]
+  : isNhl(kind) ? ["Per 60 min", (eff * 60).toFixed(2)]
+  : isNba(kind) ? ["Per 36 min", (eff * 36).toFixed(1)]
   : isCount(kind) ? ["Catch rate", `${(eff * 100).toFixed(0)}%`]
   : kind === "ptd" ? ["TD / att", `${(eff * 100).toFixed(1)}%`]
   : kind === "lng" ? ["Yds / catch", eff.toFixed(1)]
@@ -62,22 +73,30 @@ export const effText = (kind: Kind, eff: number): [string, string] =>
 /** The caption under a projection: what the number counts. */
 export const projCaption = (kind: Kind) =>
   isDouble(kind) ? `chance of a ${KIND_LABEL[kind].toLowerCase()}`
-  : isNba(kind) ? `projected ${KIND_LABEL[kind].toLowerCase()}`
+  : kind === "ags" ? "chance to score a goal"
+  : isPerMinute(kind) ? `projected ${KIND_LABEL[kind].toLowerCase()}`
   : kind === "td" ? "chance to score" : kind === "ftd" ? "chance to score first" : isCount(kind) ? "projected receptions" : kind === "ptd" ? "projected passing TDs"
   : kind === "lng" ? "projected longest catch" : kind === "rlng" ? "projected longest rush" : "projected yards";
 
 /** A projection as shown to a reader: yards (catches for receptions), or for anytime TD the chance of scoring (mu is a probability there). */
 export const fmtProj = (kind: Kind, mu: number) => (isYesNo(kind) ? `${(mu * 100).toFixed(0)}%` : mu.toFixed(decimals(kind)));
+/** A typical game (the model's median): a count market's is a whole number of shots or points ("0", not "0.00"). */
+export const fmtMedian = (kind: Kind, median: number) => (Number.isInteger(median) ? String(median) : fmtProj(kind, median));
 /** The typical miss around a projection. */
 export const fmtSd = (kind: Kind, sd: number) => `±${sd.toFixed(decimals(kind))}`;
 
 /** What a play is called. Yardage is "Over 54.5"; anytime TD is stored as an over 0.5, shown as "Anytime TD" / "No TD" (double-doubles alike). */
 export const playLabel = (kind: Kind, side: "Over" | "Under", line: number) =>
   kind === "ml" ? "Moneyline" : kind === "td" ? (side === "Over" ? "Anytime TD" : "No TD") : kind === "ftd" ? (side === "Over" ? "First TD" : "Not first TD")
+  : kind === "ags" ? (side === "Over" ? "Anytime goal" : "No goal")
   : isDouble(kind) ? (side === "Over" ? KIND_LABEL[kind] : `No ${KIND_LABEL[kind].toLowerCase()}`) : `${side} ${line}`;
 
 /** Edge between the projection and the line: yards (catches for receptions), percentage points for anytime TD. */
-export const fmtEdge = (kind: Kind, edge: number) => `${edge >= 0 ? "+" : ""}${edge.toFixed(1)}${isYesNo(kind) ? " pts" : ""}`;
+export const fmtEdge = (kind: Kind, edge: number) => {
+  // hockey points and assists show two decimals like their projections; a gap that rounds to nothing carries no sign
+  const v = edge.toFixed(isYesNo(kind) ? 1 : Math.max(1, decimals(kind)));
+  return `${Number(v) > 0 ? "+" : ""}${Number(v) === 0 ? v.replace("-", "") : v}${isYesNo(kind) ? " pts" : ""}`;
+};
 
 export const pct = (x: number, digits = 1) => `${(x * 100).toFixed(digits)}%`;
 export const signedPct = (x: number) => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1)}%`;

@@ -35,6 +35,7 @@ from .engine.picks import best_picks, build_picks
 from .engine.search import rank_hits
 from .nba import lead
 from .nba import routes as nba_routes
+from .nhl import routes as nhl_routes
 from .schemas import (AdminState, Correlations, EndzoneBoard, GradeReport, AltFetchResult, AutoSync, CreditStatus, KeyBalance, SlotOut, SyncRunDetail, SyncRunOut, SyncPlan, GameLogEntry, SoftSpot, MarketBoard, GameContext, BaseRates, VsDefenseOut, VsDefenseRow, HistoryPoint, HotTeamOut, InjuryReport, LadderOut, ByeTeam, Game, JobStatus, Kind, Meta, MoneylineGame, OddsInfo, HotOut, PickOut, PlayerDetail, PlayerHit, ProjectionOut,
                       RefreshRequest, RunInfo, SiteSettings, Slate)
 
@@ -210,6 +211,7 @@ def _release_memory():
     _endzone_cache.clear()
     market_fit.clear_cache()
     nba_routes.clear_caches()
+    nhl_routes.clear_caches()
     _trim()
     _warm_now.set()
 
@@ -235,7 +237,7 @@ WARM_EVERY = 900   # the injury reports' slot (_injury_report, nba_routes._injur
 
 
 def warm_caches() -> None:
-    """Build what the games page asks for, in both leagues, the way a visitor's first request would."""
+    """Build what the games page asks for, in every league, the way a visitor's first request would."""
     t = time.time()
     try:
         with SessionLocal() as db:
@@ -249,6 +251,7 @@ def warm_caches() -> None:
     except Exception as e:   # a request builds it instead
         print(f"Couldn't warm the NFL caches: {e}")
     nba_routes.warm_caches()
+    nhl_routes.warm_caches()
     _trim()   # rebuilding the lines and pricing peaks well above what the caches keep: hand the difference back
     print(f"Warmed the board caches in {time.time() - t:.1f}s")
 
@@ -908,6 +911,9 @@ app.include_router(slip_sync.router)
 nba_routes.is_admin = lambda request: is_admin(request)
 nba_routes.auto_sync = lambda: _auto_sync("nba")
 app.include_router(nba_routes.router)
+nhl_routes.is_admin = lambda request: is_admin(request)
+nhl_routes.auto_sync = lambda: _auto_sync("nhl")
+app.include_router(nhl_routes.router)
 
 
 # ---------- admin page: the schedule, the run log, the key's credits ----------
@@ -923,7 +929,7 @@ def _credit_status(league: str = "nfl") -> CreditStatus:
     """The key syncs are spending (the first one over the floor, app/odds_keys.py) and the ones to rotate."""
     keys, floor = config.odds_keys(league), config.ODDS_CREDIT_FLOOR()
     if not keys:
-        return CreditStatus(floor=floor, error=f"No {'ODDS_API_KEY_NBA' if league == 'nba' else 'ODDS_API_KEY'} set")
+        return CreditStatus(floor=floor, error=f"No {config.KEY_NAMES.get(league, config.KEY_NAMES['nfl'])[0]} set")
     now = time.time()
     for _, key in keys:
         if key not in _credits or now - _credits[key][0] > 60 or _jobs[league]["state"] == "running":
@@ -958,8 +964,9 @@ def admin_state(limit: int = Query(60, ge=1, le=500), db: Session = Depends(get_
                      next_at=at.isoformat(), last_run=SyncRunOut(**_run_out(last[s.id])) if s.id in last else None)
              for at, s in scheduler.upcoming()]
     return AdminState(auto_sync=_auto_sync(None), timezone="America/New_York", credits=_credit_status(),
-                      credits_nba=_credit_status("nba"), slots=slots,
+                      credits_nba=_credit_status("nba"), credits_nhl=_credit_status("nhl"), slots=slots,
                       runs=[SyncRunOut(**_run_out(r)) for r in runs], job=JobStatus(**_job), job_nba=JobStatus(**_jobs["nba"]),
+                      job_nhl=JobStatus(**_jobs["nhl"]),
                       can_run_projections=config.PROJECTIONS_ON_SERVER(), hide_offshore=books.hide_offshore(db))
 
 

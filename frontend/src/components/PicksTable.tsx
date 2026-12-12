@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import type { Filters, GameWeather, Pick } from "../api";
 import { onePerPlayer, type GroupedPick } from "../onePerPlayer";
 import { usePref } from "../prefs";
-import { flagChip, isNba, isYesNo, KIND_LABEL, americanOdds, fmtEdge, fmtProj, fmtSd, kickoff, matchup, pct, playLabel, signedPct, signedPts } from "../format";
+import { flagChip, isNba, isYesNo, KIND_LABEL, americanOdds, fmtEdge, fmtMedian, fmtProj, fmtSd, kickoff, matchup, pct, playLabel, signedPct, signedPts } from "../format";
 import { filtersNarrowed } from "../route";
 import { useSort } from "../useSort";
 import EmptyState, { focusEmpty } from "./EmptyState";
@@ -25,7 +25,7 @@ function againstProjection(p: Pick): string | null {
   if (isYesNo(p.kind) || p.median == null) return null;
   const against = p.side === "Under" ? p.mu > p.line : p.mu < p.line;
   if (!against) return null;
-  const typical = fmtProj(p.kind, p.median);
+  const typical = fmtMedian(p.kind, p.median);
   return p.side === "Under"
     ? `The ${fmtProj(p.kind, p.mu)} projection is an average that a few big games pull up. His typical game is ${typical}, under the line.`
     : `The ${fmtProj(p.kind, p.mu)} projection is an average that a few quiet games pull down. His typical game is ${typical}, over the line.`;
@@ -111,7 +111,7 @@ export default function PicksTable({ picks, onSelect, weather = {}, empty, limit
                 {why && <span className="pick-why">{why}</span>}
               </td>
               <td data-label="Proj">{fmtProj(p.kind, p.mu)}{!isYesNo(p.kind) && <><br /><span className="mut">{fmtSd(p.kind, p.sd)}</span></>}
-                {why && p.median != null && <><br /><span className="mut">typical {fmtProj(p.kind, p.median)}</span></>}</td>
+                {why && p.median != null && <><br /><span className="mut">typical {fmtMedian(p.kind, p.median)}</span></>}</td>
               <td data-label="Edge">{fmtEdge(p.kind, p.edge_yds)}</td>
               <td data-label="Win prob"><b>{pct(p.prob)}</b><span className="meter" aria-hidden><i style={{ width: `${Math.min(100, p.prob * 100)}%` }} /></span>
                 {p.prob < 0.5 && p.ev > 0 && <span className="wp-note">Loses more often than not, but {americanOdds(p.odds)} pays enough to be worth it</span>}

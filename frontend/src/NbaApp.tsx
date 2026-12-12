@@ -27,7 +27,7 @@ import PicksTable from "./components/PicksTable";
 import ProjectionsTable from "./components/ProjectionsTable";
 import EmptyState, { LoadError } from "./components/EmptyState";
 import TopTiles, { type Tile } from "./components/TopTiles";
-import { KIND_LABEL, NBA_KINDS, easternToday, isYesNo, americanOdds, fmtProj, fmtSd, matchup, playLabel, projCaption, timeAgo } from "./format";
+import { KIND_LABEL, NBA_KINDS, NHL_KINDS, easternToday, isYesNo, americanOdds, fmtProj, fmtSd, matchup, playLabel, projCaption, timeAgo } from "./format";
 import { importOrReload } from "./staleChunk";
 import { About, KingBoard, MarketBoard, Methodology, MyBets, PlayerCompare, Preferences, SoftSpots, TokenBoard } from "./lazyPages";
 import { localWhen } from "./sync";
@@ -60,6 +60,14 @@ const GROUPS: NavGroup<Tab>[] = [
   { key: "model", label: "Model", tabs: ["check"] },
   { key: "about", label: "About", tabs: ["about"] },
 ];
+/** The NHL's groups: the same, without Promos (its book promotions are basketball's). */
+const NHL_GROUPS: NavGroup<Tab>[] = [
+  { key: "games", label: "Games", tabs: ["games"] },
+  { key: "picks", label: "Picks", tabs: ["picks", "parlays", "hot"] },
+  { key: "research", label: "Research", tabs: ["projections", "compare", "spots", "market", "injuries"] },
+  { key: "model", label: "Model", tabs: ["check"] },
+  { key: "about", label: "About", tabs: ["about"] },
+];
 /** The owner's Admin page, along the top only when the account menu doesn't carry it (the admin password, or localhost). */
 const ADMIN_GROUP: NavGroup<Tab> = { key: "admin", label: "Admin", tabs: ["admin"] };
 /** Each section's name as a sub-tab. */
@@ -78,10 +86,19 @@ const gameFromHash = () => new URLSearchParams(window.location.hash.slice(1)).ge
 /** "Tue Oct 20" from an Eastern date. */
 const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
-/** The NBA side: the next two game dates' moneylines, points/rebounds/assists props and projections, and injuries. */
-export default function NbaApp() {
+/** What differs between the two daily leagues. */
+const LEAGUE_INFO = {
+  nba: { name: "NBA", kinds: NBA_KINDS as readonly Kind[], groups: GROUPS, keyName: "ODDS_API_KEY_NBA", start: "tip-off", syncs: "10 AM, 2 PM and 6 PM ET" },
+  nhl: { name: "NHL", kinds: NHL_KINDS as readonly Kind[], groups: NHL_GROUPS, keyName: "ODDS_API_KEY_NHL", start: "puck drop", syncs: "10:30 AM, 2:30 PM and 5:30 PM ET" },
+} as const;
+
+/** A daily league (the NBA or the NHL): the next two game dates' moneylines, player props and projections, and injuries. */
+export default function NbaApp({ league = "nba" }: { league?: "nba" | "nhl" }) {
   const { setLeague } = useLeague();
-  const [tab, goSection, knownPath] = useSection<Tab>(SLUGS, "nba", "games");
+  const info = LEAGUE_INFO[league];
+  const [tab, goSection, knownSection] = useSection<Tab>(SLUGS, league, "games");
+  // the NHL has no Promos page: its path is not found there
+  const knownPath = knownSection && !(league === "nhl" && tab === "promos");
   const [gameId, setGameId] = useState<string | null>(gameFromHash);
   const pushedGame = useRef(false);
   useEffect(() => {
@@ -119,11 +136,11 @@ export default function NbaApp() {
   // the games page's four reads go out as one request (slateQueries.ts); on a signed-in visit they wait for the account's
   // sportsbook, so the board isn't fetched at a stale book first
   const settingsReady = useSettingsReady();
-  const meta = useQuery({ ...metaQuery<NbaMeta>("nba"), enabled: settingsReady || tab !== "games" || !!gameId });
+  const meta = useQuery({ ...metaQuery<NbaMeta>(league), enabled: settingsReady || tab !== "games" || !!gameId });
   // the slate as this visit fetched it, or still fresh from before (not a copy saved on an earlier visit, which may
   // lack a game added since): only that sends a game link elsewhere
   const metaFresh = meta.isFetchedAfterMount || (!!meta.data && !meta.isStale);
-  useDocumentTitle(!knownPath ? "Page not found" : gameId ? meta.data?.games.find((g) => g.game_id === gameId)?.label : TITLE[tab], "NBA");
+  useDocumentTitle(!knownPath ? "Page not found" : gameId ? meta.data?.games.find((g) => g.game_id === gameId)?.label : TITLE[tab], info.name);
   // odds over six hours old: the slip asks the bettor to check prices before handing legs to a book
   const { setStaleSince } = useBetSlip();
   const oddsAt = meta.data ? latestFetch(meta.data.odds) : undefined;
@@ -162,7 +179,7 @@ export default function NbaApp() {
   const picks = useQuery({ queryKey: ["picks", debounced], queryFn: () => api.picks(debounced), enabled: tab === "picks", placeholderData: (p) => p });
   // the filters follow a new account book a render late (the effect above), so the board's book is worked out the same way
   const book = filters.book === lastBoardBook.current ? boardBook : filters.book;
-  const slate = slateQueries<NbaMeta>("nba", book, debounced.marketWeight);
+  const slate = slateQueries<NbaMeta>(league, book, debounced.marketWeight);
   const slatePicks = useQuery({ ...slate.picks, enabled: onSlate && settingsReady });
   const moneylines = useQuery({ ...slate.moneylines, enabled: onSlate && settingsReady, placeholderData: (p) => p });
   const injuries = useQuery({ ...slate.injuries, enabled: tab === "injuries" || (onSlate && settingsReady), refetchInterval: 15 * 60_000 });
@@ -173,7 +190,7 @@ export default function NbaApp() {
   if (meta.error || !meta.data) return (
     <div className="wrap">
       <TopBar />
-      <p className="err">The reaction stalled: can't reach the NBA API right now. Try again in a minute.</p>
+      <p className="err">The reaction stalled: can't reach the {info.name} API right now. Try again in a minute.</p>
     </div>
   );
   const m = meta.data;
@@ -186,7 +203,7 @@ export default function NbaApp() {
       onClick: () => select(p.player_id, p.kind, { side: p.side, line: p.line, book: p.book }),
     }))
     : tab === "projections"
-      ? (filters.kind === "all" ? NBA_KINDS.map((k) => (projections.data ?? []).filter((p) => p.kind === k).sort((a, b) => b.mu - a.mu)[0])
+      ? (filters.kind === "all" ? info.kinds.map((k) => (projections.data ?? []).filter((p) => p.kind === k).sort((a, b) => b.mu - a.mu)[0])
         : [...(projections.data ?? [])].sort((a, b) => b.mu - a.mu).slice(0, 3)).filter(Boolean).map((p) => ({
         key: `${p.player_id}-${p.kind}`, label: filters.kind === "all" ? `Top ${KIND_LABEL[p.kind].toLowerCase()}` : KIND_LABEL[p.kind], name: p.name,
         meta: `${p.pos} ${p.team} ${matchup(p.opp, p.home)}`, value: <>{fmtProj(p.kind, p.mu)} {!isYesNo(p.kind) && <em>{fmtSd(p.kind, p.sd)}</em>}</>, caption: projCaption(p.kind),
@@ -199,15 +216,15 @@ export default function NbaApp() {
   const drawerBook = openedGame ? pageBook : filters.book;
   const setDrawerBook = (b: string) => (openedGame ? setGameBook(b) : setFilters({ ...filters, book: b }));
   const hasLines = Object.keys(m.odds).length > 0;
-  const hasProps = NBA_KINDS.some((k) => m.odds[k]?.lines);
+  const hasProps = info.kinds.some((k) => m.odds[k]?.lines);
   const latestOdds = oddsAt;
   const pricedPage = knownPath && (!!openedGame || tab === "games" || tab === "picks" || tab === "hot" || tab === "parlays" || tab === "promos");
-  const href = (t: Tab) => leaguePath("nba", SLUGS[t]);
+  const href = (t: Tab) => leaguePath(league, SLUGS[t]);
   // the top bar shows groups: each opens at the sub-tab last used in it this visit
-  const groups = m.can_write && !user?.is_admin ? [...GROUPS, ADMIN_GROUP] : GROUPS;
+  const groups = m.can_write && !user?.is_admin ? [...info.groups, ADMIN_GROUP] : info.groups;
   const group = knownPath ? groupOf(groups, tab) : undefined;
-  if (group) rememberTab("nba", groups, tab);
-  const groupTab = (k: string): Tab => { const g = groups.find((x) => x.key === k); return g ? groupTarget("nba", g) : (k as Tab); };
+  if (group) rememberTab(league, groups, tab);
+  const groupTab = (k: string): Tab => { const g = groups.find((x) => x.key === k); return g ? groupTarget(league, g) : (k as Tab); };
   const onGroup = (k: string) => goTab(groupTab(k));
   const groupHref = (k: string) => href(groupTab(k));
   // when the next scheduled sync runs, for empty boards to say when to check back
@@ -230,15 +247,15 @@ export default function NbaApp() {
         {m.auto_sync?.enabled && m.auto_sync.next_at && ` · next update ${localWhen(m.auto_sync.next_at)}`}
       </p>
 
-      {tab === "games" && knownPath && !openedGame && <LiveIntro facts={facts} league="nba" aboutHref={href("about")} onAbout={() => goTab("about")} modelHref={href("check")} onModel={() => goTab("check")} />}
+      {tab === "games" && knownPath && !openedGame && <LiveIntro facts={facts} league={league} aboutHref={href("about")} onAbout={() => goTab("about")} modelHref={href("check")} onModel={() => goTab("check")} />}
 
-      {!m.run && <div className="banner">No NBA projections yet. They appear after the next scheduled sync{m.auto_sync?.next_at ? ` (${localWhen(m.auto_sync.next_at)})` : ""}.</div>}
+      {!m.run && <div className="banner">No {info.name} projections yet. They appear after the next scheduled sync{m.auto_sync?.next_at ? ` (${localWhen(m.auto_sync.next_at)})` : ""}.</div>}
       {m.run && !hasLines && (tab === "games" || tab === "picks" || tab === "parlays" || tab === "promos") && (
         <div className="banner">{m.has_odds_key ? "No sportsbook lines are loaded yet. Moneylines come with every sync; player props are fetched the day of each game, once books post them."
-          : "No NBA odds key is set (ODDS_API_KEY_NBA), so there are projections but no lines."}</div>
+          : `No ${info.name} odds key is set (${info.keyName}), so there are projections but no lines.`}</div>
       )}
       {m.run && hasLines && !hasProps && (tab === "picks" || tab === "hot" || tab === "parlays") && (
-        <div className="banner">Player props aren't loaded yet. They're fetched the day of each game (10 AM, 2 PM and 6 PM ET syncs).</div>
+        <div className="banner">Player props aren't loaded yet. They're fetched the day of each game ({info.syncs} syncs).</div>
       )}
 
 
@@ -279,13 +296,13 @@ export default function NbaApp() {
           <ParlayTiles book={board.book} parlayCounts={board.parlayCounts} onBook={board.setBook} games={dateGames} selectedGames={chosenGames} onGames={setParlayGames} parlays={board.parlays}
             tdParlays={board.tdParlays} ladders={board.ladders} altProps={board.altProps} laddersLoading={board.laddersLoading} starterParlays={board.starterParlays} startersLoading={board.startersLoading} onSelect={select} />)}
         {tab === "injuries" && (injuries.isLoading ? <Skeleton kind="cards" count={2} /> : injuries.error || !injuries.data ? <LoadError what="the injury report" retry={injuries.refetch} /> :
-          <NbaInjuries report={injuries.data} games={dateGames} onSelect={select} />)}
-        {tab === "spots" && <SoftSpots league="nba" games={dateGames} onSelect={(id, kind) => select(id, kind)} />}
-        {tab === "market" && <MarketBoard league="nba" games={dateGames} onSelect={(id, kind) => select(id, kind)} />}
+          <NbaInjuries report={injuries.data} games={dateGames} onSelect={select} start={info.start} reserve={league === "nhl"} />)}
+        {tab === "spots" && <SoftSpots league={league} games={dateGames} onSelect={(id, kind) => select(id, kind)} />}
+        {tab === "market" && <MarketBoard league={league} games={dateGames} onSelect={(id, kind) => select(id, kind)} />}
         {tab === "projections" && (projections.isLoading ? <Skeleton kind="rows" /> : projections.error && !projections.data ? <LoadError what="projections" retry={projections.refetch} /> :
-          <ProjectionsTable nba rows={projections.data ?? []} busy={projections.isPlaceholderData} filters={filters} onSelect={(p) => select(p.player_id, p.kind)} />)}
+          <ProjectionsTable league={league} rows={projections.data ?? []} busy={projections.isPlaceholderData} filters={filters} onSelect={(p) => select(p.player_id, p.kind)} />)}
         {tab === "compare" && <PlayerCompare onSelect={select} />}
-        {tab === "check" && <div className="stack">{m.can_write && <><TrackRecord nba /><GradesCard nba /></>}<NbaBacktest backtest={m.backtest} /><Methodology league="nba" /></div>}
+        {tab === "check" && <div className="stack">{m.can_write && <><TrackRecord league={league} /><GradesCard league={league} /></>}<NbaBacktest backtest={m.backtest} kinds={info.kinds} name={info.name} /><Methodology league={league} /></div>}
         {tab === "about" && <About facts={facts} modelHref={href("check")} onModel={() => goTab("check")} />}
         {tab === "admin" && <Suspense fallback={<Skeleton kind="cards" />}><AdminPage embedded /></Suspense>}
         {tab === "account" && <Preferences books={m.books} />}
@@ -308,44 +325,48 @@ export default function NbaApp() {
             onKindChange={rememberKind} onClose={closePlayer} />
         </Suspense>
       )}
-      <CommandSearch league="nba" games={m.games} onGame={openGame} onPlayer={(id, kind) => openPlayer({ id, kind })}
+      <CommandSearch league={league} games={m.games} onGame={openGame} onPlayer={(id, kind) => openPlayer({ id, kind })}
         pages={[...searchPages(groups, (t) => SUB_LABEL[t] ?? TITLE[t], goTab, [["bets", "My bets"], ["account", "Preferences"]]),
-          { key: "league", label: "NFL", group: "Switch league", go: () => setLeague("nfl") }]} />
+          ...(["nfl", "nba", "nhl"] as const).filter((l) => l !== league).map((l) => ({ key: `league-${l}`, label: l.toUpperCase(), group: "Switch league", go: () => setLeague(l) }))]} />
       <BetSlip />
     </div>
   );
 }
 
 /** Every slate game's injury report from ESPN, both teams side by side. */
-function NbaInjuries({ report, games, onSelect }: { report: InjuryReport; games: Game[]; onSelect: (id: string, kind: Kind) => void }) {
+function NbaInjuries({ report, games, onSelect, start, reserve }: { report: InjuryReport; games: Game[]; onSelect: (id: string, kind: Kind) => void; start: string;
+  /** the NHL lists injured reserve, behind a toggle as the NFL's IR is */ reserve: boolean }) {
   const [game, setGame] = useState("all");
+  const [showReserve, setShowReserve] = useState(false);
   const shown = games.filter((g) => game === "all" || g.game_id === game);
   return (
     <div className="stack">
       <section className="controls" aria-label="Injury filters">
         <GamePills games={games} selected={game === "all" ? [] : [game]} onChange={(ids) => setGame(ids[0] ?? "all")} label="Game" />
+        {reserve && <div className="row"><label className="check"><input type="checkbox" checked={showReserve} onChange={(e) => setShowReserve(e.target.checked)} /> Show IR</label></div>}
         <p className="td-note nba-note">
-          <b>Out</b> players aren't projected. <b>Day-to-day</b> players are, and are often decided close to tip-off.
+          <b>Out</b>{reserve ? <> and <b>IR</b></> : ""} players aren't projected. <b>Day-to-day</b> players are, and are often decided close to {start}.
           {report.fetched_at && <> Checked {timeAgo(report.fetched_at)} (ESPN).</>} Players with projections link to them.
         </p>
       </section>
       {!shown.length ? <EmptyState icon={IconCalendarOff} title="No games on the slate">Injury reports show up here once the games are set.</EmptyState> : (
-        <div className="inj-grid">{shown.map((g) => <GameInjuries key={g.game_id} game={g} report={report} onSelect={onSelect} />)}</div>
+        <div className="inj-grid">{shown.map((g) => <GameInjuries key={g.game_id} game={g} report={report} showReserve={showReserve} onSelect={onSelect} />)}</div>
       )}
     </div>
   );
 }
 
 /** The walk-forward backtest from the latest run (app/nba/model.py): the model's average miss against a plain last-10 average. */
-function NbaBacktest({ backtest }: { backtest: Record<string, BacktestStat> }) {
-  const rows = NBA_KINDS.filter((k) => backtest[k]);
+function NbaBacktest({ backtest, kinds, name }: { backtest: Record<string, BacktestStat>; kinds: readonly Kind[]; name: string }) {
+  const rows = kinds.filter((k) => backtest[k]);
+  const rmse = rows.some((k) => backtest[k].metric === "rmse");
   if (!rows.length) return null;
   return (
     <div className="card prose">
       <h3>Backtest</h3>
-      <p>Every game since last October, projected from only the games before its week. The books' lines are sharper than either column; the graded picks above are the real test.</p>
-      <table className="calib" aria-label="NBA backtest">
-        <thead><tr><th>Stat</th><th>Games</th><th>Model MAE</th><th>Last-10 MAE</th><th>Bias</th></tr></thead>
+      <p>{name === "NHL" ? "Every game since the start of last season" : "Every game since last October"}, projected from only the games before it.{rmse && " Hockey counts are small, so the miss is root-mean-square: it weighs the big misses a plain average hides."} The books' lines are sharper than either column; the graded picks above are the real test.</p>
+      <div className="scroll"><table className="calib" aria-label={`${name} backtest`}>
+        <thead><tr><th>Stat</th><th>Games</th><th>Model {rmse ? "RMSE" : "MAE"}</th><th>Last-10 {rmse ? "RMSE" : "MAE"}</th><th>Bias</th></tr></thead>
         <tbody>
           {rows.map((k) => {
             const b = backtest[k];
@@ -353,11 +374,11 @@ function NbaBacktest({ backtest }: { backtest: Record<string, BacktestStat> }) {
             return (
               <tr key={k}><td>{KIND_LABEL[k]}{b.metric === "brier" && <span className="mut"> (Brier)</span>}</td><td>{b.n.toLocaleString()}</td>
                 <td className={b.mae_model <= b.mae_naive ? "good" : ""}>{b.mae_model.toFixed(d)}</td><td>{b.mae_naive.toFixed(d)}</td>
-                <td>{b.bias >= 0 ? "+" : "−"}{Math.abs(b.bias).toFixed(d)}</td></tr>
+                <td>{Number(b.bias.toFixed(d)) === 0 ? (0).toFixed(d) : `${b.bias > 0 ? "+" : "−"}${Math.abs(b.bias).toFixed(d)}`}</td></tr>
             );
           })}
         </tbody>
-      </table>
+      </table></div>
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { IconPhoto, IconPlus, IconX } from "@tabler/icons-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Kind } from "../api";
+import type { League } from "../league";
 import { useAuth } from "../auth";
 import { addCustomBet, addPropBet, COMMON_BOOKS, LATE_DAYS, findBetPlayers, legLeague, money, myBets, NO_PROMO, parseOdds, promoBody, promoReady, promoReturn, dkPost, readDkLinkOnDevice, readScreenshot, readSlipOnDevice, readSlipText, screenshotDataUrl,
   type BetPlayer, type ManualLeg, type ScreenDraft } from "../bets";
@@ -40,12 +41,12 @@ const SHARE_LINK = /fanduel\.com\/addToBetslip\?\S*(shareCode|marketId)|draftkin
  *  A player prop picked from a search is graded from the box scores like a tracked one; anything else (a spread, a total,
  *  another sport, a boost) is described in words and marked by hand. */
 
-export default function AddBetSheet({ onClose, defaultLeague, sharedSlip }: { onClose: () => void; defaultLeague: "nfl" | "nba"; sharedSlip?: File | string }) {
+export default function AddBetSheet({ onClose, defaultLeague, sharedSlip }: { onClose: () => void; defaultLeague: League; sharedSlip?: File | string }) {
   const auth = useAuth();
   const qc = useQueryClient();
   const known = useQuery({ queryKey: ["my-bets", auth?.user?.email, {}], queryFn: () => myBets({}), staleTime: 60_000, enabled: !!auth?.user?.age_confirmed });
   const [mode, setMode] = useState<Mode>("prop");
-  const [league, setLeague] = useState<"nfl" | "nba" | "oth">(defaultLeague);
+  const [league, setLeague] = useState<League | "oth">(defaultLeague);
   const [book, setBook] = useState("");
   const [stake, setStake] = useState("");
   const [promo, setPromo] = useState(NO_PROMO);
@@ -64,7 +65,7 @@ export default function AddBetSheet({ onClose, defaultLeague, sharedSlip }: { on
   // a player prop: search, then market, side, line and the price taken; legs collect into a single or a parlay
   const [q, setQ] = useState("");
   const query = useDebounced(q.trim(), 250);
-  const propLeague = league === "nba" ? "nba" : "nfl";
+  const propLeague: League = league === "oth" ? "nfl" : league;
   const found = useQuery({ queryKey: ["bet-players", propLeague, query], queryFn: () => findBetPlayers(propLeague, query), enabled: mode === "prop" && query.length >= 2 });
   const [player, setPlayer] = useState<BetPlayer | null>(null);
   const [kind, setKind] = useState<Kind | "">("");
@@ -239,7 +240,7 @@ export default function AddBetSheet({ onClose, defaultLeague, sharedSlip }: { on
 
       <form className="auth-form add-bet" onSubmit={submit}>
         <div className="seg small" role="group" aria-label="League">
-          {([["nfl", "NFL"], ["nba", "NBA"], ...(mode === "other" ? [["oth", "Other"]] : [])] as ["nfl" | "nba" | "oth", string][]).map(([l, label]) => (
+          {([["nfl", "NFL"], ["nba", "NBA"], ["nhl", "NHL"], ...(mode === "other" ? [["oth", "Other"]] : [])] as [League | "oth", string][]).map(([l, label]) => (
             <button type="button" key={l} className={league === l ? "on" : ""} aria-pressed={league === l}
               onClick={() => { setLeague(l); setPlayer(null); setLegs([]); setQ(""); }}>{label}</button>
           ))}

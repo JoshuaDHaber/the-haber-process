@@ -85,6 +85,8 @@ def test_dist_probabilities_behave_like_probabilities():
 def test_name_normalisation_matches_sportsbook_styles():
     assert odds.norm("Marvin Harrison Jr.") == odds.norm("marvin harrison")
     assert odds.norm("D'Andre Swift") == odds.norm("DAndre Swift")
+    assert odds.norm("Tim Stützle") == odds.norm("Tim Stutzle") == "tim stutzle"   # a book's accents, ESPN's plain letters
+    assert odds.norm("Nikola Jokić") == "nikola jokic"
 
 
 def test_american_odds_conversion():

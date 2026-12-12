@@ -3,7 +3,7 @@ import EmptyState from "./EmptyState";
 import { useState } from "react";
 import type { Game, InjuredPlayer, InjuryReport, Kind } from "../api";
 import { kickoff, timeAgo } from "../format";
-import { getLeague } from "../league";
+import { gameTeams, getLeague } from "../league";
 import GamePills from "./GamePills";
 
 interface Props {
@@ -72,17 +72,17 @@ function Team({ team, home, players, side, showReserve, onSelect }: {
   const bySide = players.filter((p) => side === "all" || p.side === side);
   const report = bySide.filter((p) => !RESERVE.has(p.status));
   const reserve = bySide.filter((p) => RESERVE.has(p.status));
-  const shown = showReserve ? bySide : report;
+  const shown = showReserve ? [...report, ...reserve] : report;   // reserve after the injuries that matter this game
   return (
     <section className="inj-team">
       <h3><b>{team}</b> <span className="mut">{home ? "home" : "away"}</span></h3>
-      <p className="mut inj-sum">{summary(report)}{!showReserve && reserve.length > 0 && ` · ${reserve.length} on IR/reserve`}</p>
+      <p className="mut inj-sum">{summary(report)}{reserve.length > 0 && ` · ${reserve.length} on IR/reserve`}</p>
       {GROUPS.filter(([g]) => side === "all" || g === side).map(([g, label]) => {
         const list = shown.filter((p) => p.side === g);
         if (!list.length) return null;
         return (
           <div key={g}>
-            {side === "all" && getLeague() !== "nba" && <h4>{label}</h4>}
+            {side === "all" && getLeague() === "nfl" && <h4>{label}</h4>}
             <ul className="inj-list">{list.map((p) => <Row key={p.player_id} p={p} onSelect={onSelect} />)}</ul>
           </div>
         );
@@ -95,7 +95,7 @@ function Team({ team, home, players, side, showReserve, onSelect }: {
 export function GameInjuries({ game, report, side = "all", showReserve = false, onSelect }: {
   game: Game; report: InjuryReport; side?: Side; showReserve?: boolean; onSelect: Props["onSelect"];
 }) {
-  const [, , away, home] = game.game_id.split("_");
+  const [away, home] = gameTeams(game.game_id);
   return (
     <article className="card inj-card">
       <header className="ml-head"><b>{game.label}</b><span className="mut">{kickoff(game.gameday, game.gametime)}</span></header>
@@ -113,7 +113,7 @@ const KEY_STATUS = new Set(["Out", "Suspension", "Doubtful", "Questionable", "Da
 /** A game Overview's injuries: per team, the report's counts and the players with props who are out or in doubt (the ones
  *  that move this game's lines), each opening his drawer. The full report, with practice notes and IR, is its own tab. */
 export function KeyInjuries({ game, report, onSelect }: { game: Game; report: InjuryReport; onSelect: Props["onSelect"] }) {
-  const [, , away, home] = game.game_id.split("_");
+  const [away, home] = gameTeams(game.game_id);
   return (
     <article className="card inj-card inj-key">
       <div className="inj-teams">

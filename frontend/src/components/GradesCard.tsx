@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, type ClvLine, type GradeLine, type MarketFit, type WeightCell } from "../api";
 import { marketLabel, pct, signedPct, signedPts } from "../format";
 import Info from "./Info";
+import type { League } from "../league";
 
 const units = (u: number) => `${u >= 0 ? "+" : "−"}${Math.abs(u).toFixed(2)}`;
 
@@ -121,8 +122,8 @@ function CalibrationPlot({ lines }: { lines: GradeLine[] }) {
 }
 
 /** The headline for the model page: how the board's picks actually did, and whether its win chances held up. */
-export function TrackRecord({ nba = false }: { nba?: boolean }) {
-  const q = useQuery({ queryKey: [nba ? "nba-grades" : "grades"], queryFn: nba ? api.nbaGrades : api.grades, retry: false });
+export function TrackRecord({ league = "nfl" }: { league?: League }) {
+  const q = useQuery({ queryKey: [league === "nfl" ? "grades" : `${league}-grades`], queryFn: () => api.grades(league), retry: false });
   const g = q.data;
   const b = g?.board[0];
   if (!g || !b || b.wins + b.losses === 0) return null;
@@ -136,18 +137,22 @@ export function TrackRecord({ nba = false }: { nba?: boolean }) {
         <div><span className="mut">Return</span><b className={b.units >= 0 ? "good" : "bad"}>{units(b.units)} u</b><small className="mut">{b.roi == null ? "" : `${signedPct(b.roi)} ROI`}, 1 unit a pick</small></div>
       </div>
       {g.by_prob && <CalibrationPlot lines={g.by_prob} />}
-      <p className="mut">Every pick the board showed before kickoff (Min EV 3%, flags hidden), graded from the box scores. The full breakdown is under Graded picks.</p>
+      <p className="mut">Every pick the board showed before {START[league]} (Min EV 3%, flags hidden), graded from the box scores. The full breakdown is under Graded picks.</p>
     </section>
   );
 }
+
+/** What a game's start is called in each league. */
+const START: Record<League, string> = { nfl: "kickoff", nba: "tip-off", nhl: "puck drop" };
 
 /** "Oct 20" from an Eastern date. */
 const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
 /** How the board did once graded (app/grading.py, app/nba/grading.py): logged before each game, scored from the box scores
  * (nflverse's for the NFL, ESPN's for the NBA). */
-export default function GradesCard({ nba = false }: { nba?: boolean }) {
-  const q = useQuery({ queryKey: [nba ? "nba-grades" : "grades"], queryFn: nba ? api.nbaGrades : api.grades, retry: false });
+export default function GradesCard({ league = "nfl" }: { league?: League }) {
+  const q = useQuery({ queryKey: [league === "nfl" ? "grades" : `${league}-grades`], queryFn: () => api.grades(league), retry: false });
+  const nba = league !== "nfl";   // a daily league: graded by date from ESPN's box scores
   if (q.isError || !q.data) return null;   // the static demo has no log
   const g = q.data;
   const span = nba
@@ -159,14 +164,14 @@ export default function GradesCard({ nba = false }: { nba?: boolean }) {
       <h3>Graded picks</h3>
       {g.graded === 0 ? (
         <p className="mut">
-          {nba ? "Every sync logs the board for games still to tip off, and each model run grades the finished ones from ESPN's box scores (the morning after)."
+          {nba ? `Every sync logs the board for games still to ${league === "nhl" ? "start" : "tip off"}, and each model run grades the finished ones from ESPN's box scores (the morning after).`
             : "Every sync logs the board for games still to kick off, and each model run grades the finished ones once nflverse's box scores are in (usually the Tuesday after)."}
           {" "}Nothing graded yet{g.pending ? `: ${g.pending.toLocaleString()} picks are waiting on their games` : ""}.
         </p>
       ) : (
         <>
           <p>
-            The board as it stood before each {nba ? "tip-off" : "kickoff"} ({span}), one unit a pick at the logged price.
+            The board as it stood before each {START[league]} ({span}), one unit a pick at the logged price.
             Expected W adds up the model's win chances: a board that keeps landing under it is overconfident.
             {g.pending > 0 && <span className="mut"> {g.pending.toLocaleString()} more are waiting on their games.</span>}
           </p>
@@ -184,9 +189,9 @@ export default function GradesCard({ nba = false }: { nba?: boolean }) {
             <>
               <h3>Against the closing line <Info term="clv" /></h3>
               <p>
-                The books' fair chance of each pick at the last odds fetch before {nba ? "tip-off" : "kickoff"}, at the pick's line. Beat close: the price
+                The books' fair chance of each pick at the last odds fetch before {START[league]}, at the pick's line. Beat close: the price
                 was better than the close says it was worth. Market move: how far the books' own chance moved toward the pick after it was priced.
-                Picks as first shown are the honest test; the last price before {nba ? "tip-off" : "kickoff"} is often the close itself.
+                Picks as first shown are the honest test; the last price before {START[league]} is often the close itself.
               </p>
               <div className="scroll"><table className="calib" aria-label="Closing line value">
                 <thead><tr><th>Picks</th><th>With a close</th><th>Beat close</th><th>EV at close</th><th>Market move</th></tr></thead>

@@ -1,7 +1,7 @@
 import { IconAlertTriangle, type Icon } from "@tabler/icons-react";
 import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { kickoff } from "../format";
-import type { League } from "../league";
+import { gameTeams, type League } from "../league";
 import TeamLogo from "./TeamLogo";
 
 /** An action that may remove its own button asks for the card with this id to take focus, if the board is still empty once
@@ -53,7 +53,7 @@ export default function EmptyState({ icon: I, title, children, action, preview, 
         <div className="es-preview" aria-hidden style={{ "--es-cols": columns.length } as CSSProperties}>
           {columns.length > 0 && <div className="es-row es-cols"><span />{columns.map((c) => <span key={c}>{c}</span>)}</div>}
           {rows.map((g) => {
-            const [, , away, home] = g.game_id.split("_");
+            const [away, home] = gameTeams(g.game_id);
             return (
               <div className="es-row" key={g.game_id}>
                 <span className="es-game">

@@ -1,4 +1,5 @@
-import type { Kind } from "./api";
+import { kindLeague, type Kind } from "./api";
+import type { League } from "./league";
 import type { Leg } from "./slip";
 import { mlLeague } from "./moneyline";
 
@@ -18,7 +19,7 @@ export interface TrackedLeg {
   close_p: number | null; ev_close: number | null;
 }
 export interface TrackedBet {
-  id: number; league: "nfl" | "nba" | "oth"; book: string; kind: "single" | "parlay" | "custom"; stake: number; odds: number; status: BetStatus;
+  id: number; league: League | "oth"; book: string; kind: "single" | "parlay" | "custom"; stake: number; odds: number; status: BetStatus;
   payout: number | null; profit: number | null; to_pay: number; settled_by: "grading" | "user" | null; notes: string | null; tags: string[];
   /** A custom bet (anything the site can't grade), as the bettor described it; they mark its result. */
   description: string | null;
@@ -52,7 +53,7 @@ export interface BetSummary {
   clv_n: number; beat_close: number | null; ev_close: number | null;
 }
 /** A view of My bets: one league, one sportsbook, one tag and the last 1, 3 or 12 months (unset: everything). */
-export interface BetFilters { league?: "nfl" | "nba" | "oth"; book?: string; tag?: string; months?: 1 | 3 | 12 }
+export interface BetFilters { league?: League | "oth"; book?: string; tag?: string; months?: 1 | 3 | 12 }
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`/api/me/${path}`, {
@@ -122,10 +123,9 @@ export const voidableLegs = (bet: TrackedBet, now = Date.now()) => bet.legs.leng
   bet.legs.filter((l) => l.kind !== "custom" && l.result !== "void" && l.result !== "push" && new Date(l.kickoff + "Z").getTime() <= now);
 export const deleteBet = (id: number) => call<void>(`bets/${id}`, { method: "DELETE" });
 
-/** The leagues' player markets don't overlap, so a leg's market says which league it's from; a moneyline is in both, so its
- *  game says (as the server works it out). */
-const NBA_KINDS = new Set<string>(["pts", "reb", "ast", "threes", "pra", "pr", "pa", "stl", "blk", "dd", "tpl"]);
-export const legLeague = (l: { kind: Kind; gameId?: string }) => (l.kind === "ml" ? mlLeague(l.gameId ?? "") : NBA_KINDS.has(l.kind) ? "nba" : "nfl");
+/** The leagues' player markets don't overlap, so a leg's market says which league it's from; a moneyline is in every one, so
+ *  its game says (as the server works it out). */
+export const legLeague = (l: { kind: Kind; gameId?: string }): League => (l.kind === "ml" ? mlLeague(l.gameId ?? "") : kindLeague(l.kind));
 
 /** American odds typed by hand: "+250", "250" or "-110"; null if it isn't a real price. */
 export function parseOdds(text: string): number | null {
@@ -144,9 +144,9 @@ export type PromoKind = "none" | "bonus" | "boost" | "no_sweat" | "early_win";
  *  as typed. */
 export interface Promo { kind: PromoKind; boost: string; refund: string; lead: string; /** the most of the stake a boost covers, as typed (blank: all of it) */ cap: string }
 export const NO_PROMO: Promo = { kind: "none", boost: "", refund: "", lead: "", cap: "" };
-/** FanDuel's early-win tokens: a moneyline pays once the team is up 10 (NBA) or 17 (NFL). The most a lead can be: backend
- *  bets.MAX_EARLY_WIN. */
-export const EARLY_WIN: Record<"nfl" | "nba", number> = { nba: 10, nfl: 17 };
+/** FanDuel's early-win tokens: a moneyline pays once the team is up 10 (NBA) or 17 (NFL); hockey has none. The most a lead
+ *  can be: backend bets.MAX_EARLY_WIN. */
+export const EARLY_WIN: Partial<Record<League, number>> = { nba: 10, nfl: 17 };
 export const MAX_EARLY_WIN = 40;
 /** What a profit boost runs to (backend bets.MAX_BOOST). */
 export const MAX_BOOST = 500;
@@ -212,7 +212,7 @@ export interface BetPlayer { player_id: string; name: string; pos: string; team:
   started?: boolean }
 /** How long after a game starts a forgotten bet on it can still be added (backend bets.LATE_DAYS); it's marked late. */
 export const LATE_DAYS = 7;
-export const findBetPlayers = (league: "nfl" | "nba", q: string) =>
+export const findBetPlayers = (league: League, q: string) =>
   call<BetPlayer[]>(`bet-players?${new URLSearchParams({ league, q })}`);
 
 /** A prop leg (graded from the box scores), or, in a parlay, a leg the site can't grade, kept in words and marked by hand.
@@ -232,7 +232,7 @@ export const addPropBet = (book: string, legs: ManualLeg[], stake: number, parla
 // ---------- reading a slip screenshot (backend app/bet_screens.py) ----------
 export interface ScreenLeg { graded: boolean; player: BetPlayer | null; kind: Kind | "custom"; side: "Over" | "Under" | ""; line: number; odds: number | null; text: string }
 export interface ScreenDraft {
-  book: string | null; league: "nfl" | "nba" | null; kind: "single" | "parlay"; odds: number | null; stake: number | null;
+  book: string | null; league: League | null; kind: "single" | "parlay"; odds: number | null; stake: number | null;
   bonus_stake: number | null; to_return: number | null; legs: ScreenLeg[]; notes: string[];
   /** A profit boost on top of `odds`, and whether the slip is a no-sweat bet (only the Claude reader sees these). */
   boost?: number | null; no_sweat?: boolean;
@@ -378,7 +378,7 @@ export async function screenshotDataUrl(file: File): Promise<string> {
   return canvas.toDataURL("image/jpeg", 0.85);
 }
 /** Anything the site can't grade (a spread, a total, another sport, a boost), before its event starts; marked by hand. */
-export const addCustomBet = (b: { book: string; description: string; startsAt: string; league: "nfl" | "nba" | "oth"; odds: number; stake: number; tags: string[]; promo?: PromoBody }) =>
+export const addCustomBet = (b: { book: string; description: string; startsAt: string; league: League | "oth"; odds: number; stake: number; tags: string[]; promo?: PromoBody }) =>
   call<TrackedBet>("bets", { method: "POST", body: JSON.stringify({ kind: "custom", book: b.book, description: b.description, starts_at: b.startsAt,
     league: b.league, odds: b.odds, stake: b.stake, tags: b.tags, ...(b.promo ?? { bonus: false }) }) });
 

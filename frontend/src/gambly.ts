@@ -12,13 +12,14 @@ import type { Leg } from "./slip";
 export const GAMBLY_CHAT = "https://gambly.com/chat";
 
 /** How each market reads in a prompt. Over/under markets follow "Over 54.5"; yes/no markets are a whole phrase. */
-const MARKET_TEXT: Record<Exclude<Kind, "td" | "ftd" | "dd" | "tpl" | "ml">, string> = {
+const MARKET_TEXT: Record<Exclude<Kind, "td" | "ftd" | "dd" | "tpl" | "ags" | "ml">, string> = {
   rush: "rushing yards", rec: "receiving yards", pass: "passing yards", rr: "rushing + receiving yards", recs: "receptions",
   ptd: "passing touchdowns", lng: "longest reception", rlng: "longest rush", pts: "points", reb: "rebounds", ast: "assists",
   threes: "threes made", pra: "points + rebounds + assists", pr: "points + rebounds", pa: "points + assists", stl: "steals", blk: "blocks",
+  sog: "shots on goal", hpts: "points", hast: "assists",
 };
-const YES_TEXT: Record<"td" | "ftd" | "dd" | "tpl", string> = {
-  td: "anytime touchdown", ftd: "first touchdown scorer", dd: "to record a double-double", tpl: "to record a triple-double",
+const YES_TEXT: Record<"td" | "ftd" | "dd" | "tpl" | "ags", string> = {
+  td: "anytime touchdown", ftd: "first touchdown scorer", dd: "to record a double-double", tpl: "to record a triple-double", ags: "anytime goalscorer",
 };
 
 export type Unmapped = { leg: Leg; reason: string };

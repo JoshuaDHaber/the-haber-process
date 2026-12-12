@@ -1,5 +1,5 @@
 import { saveFavorites, useAuth, type FavPlayer, type LeagueFavorites } from "./auth";
-import { getLeague, type League } from "./league";
+import { gameTeams, getLeague, type League } from "./league";
 
 /** Favorite teams (their games lead the Games tab) and players (one tap to compare), kept in the account, per league. */
 export const MAX_FAV_TEAMS = 8;
@@ -25,8 +25,7 @@ export function favoritesFirst<G extends { game_id: string }>(games: G[], teams:
   const fav = (g: G) => gameTeams(g.game_id).some((t) => teams.includes(t));
   return [...games.filter(fav), ...games.filter((g) => !fav(g))];
 }
-/** [away, home] from a game id: 2026_07_BUF_KC, 2027_20261020_BOS_DET. */
-export const gameTeams = (gameId: string) => gameId.split("_").slice(2, 4);
+export { gameTeams };
 
 export const toggled = <T>(list: T[], item: T, same: (a: T) => boolean): T[] =>
   list.some(same) ? list.filter((x) => !same(x)) : [...list, item];

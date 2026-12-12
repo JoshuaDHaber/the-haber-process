@@ -1,5 +1,5 @@
 import type { BaseRate, BaseRates, GameLogEntry, Kind, Projection } from "../api";
-import { KIND_LABEL, americanOdds, effText, fmtProj, isDouble, isYesNo, pct, playLabel, signedPct, unit, volLabel } from "../format";
+import { KIND_LABEL, americanOdds, effText, fmtProj, isDouble, isNhl, isYesNo, pct, playLabel, signedPct, unit, volLabel } from "../format";
 import { hitSplits } from "../gameLog";
 import type { Cell } from "./LineLadder";
 import Info from "./Info";
@@ -12,10 +12,16 @@ const breakEven = (odds: number) => 1 / (odds > 0 ? 1 + odds / 100 : 1 + 100 / -
 
 interface Step { label: string; detail: string; effect?: string; cls?: string }
 
-/** The projection's ingredients, in the order the model multiplies them. NBA rows come from the stored parts; the NFL
+/** The projection's ingredients, in the order the model multiplies them. NBA and NHL rows come from the stored parts; the NFL
  *  shows its volume, efficiency (opponent and game script are already in those), a change at quarterback and weather. */
 function buildSteps(kind: Kind, proj: Projection, nba: boolean): Step[] {
   const p = proj.parts;
+  if (nba && isNhl(kind) && p && p.rate != null && p.opp != null) return [
+    { label: "Time on ice", detail: `${p.min.toFixed(1)} min a game, weighted to his recent games` },
+    { label: "Per 60 min", detail: `${(p.rate * 60).toFixed(2)} ${unit(kind)}, steadied toward his position (forward or defense)` },
+    { label: `vs ${proj.opp}`, detail: Math.abs(p.opp - 1) < 0.005 ? "average defense" : p.opp > 1 ? "allows more than most" : "allows less than most",
+      effect: mult(p.opp), cls: tone(p.opp) },
+  ];
   if (nba && p && p.rate != null && p.opp != null && p.tm != null) {
     const usage = p.tm / p.tm_min;
     const names = p.out.map((o) => o.name);

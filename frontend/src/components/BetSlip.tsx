@@ -1,4 +1,4 @@
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { sharedClient } from "../queryClients";
@@ -90,15 +90,20 @@ export default function BetSlip() {
   const stakeFor = (book: string) => stakes[book] ?? 10;
   // same-game legs: positions (slip legs don't carry them) and the correlations, only once a book's legs share a game
   const needCorr = open && legs.some((l, i) => legs.some((m, j) => j > i && m.gameId === l.gameId && m.book === l.book));
-  // both leagues' (a slip can hold either); their market names differ, so one table holds both without clashing. In the
-  // cache both leagues share, so switching league doesn't download them again (the NBA's projections are ~200 KB)
-  const nflProj = useQuery({ queryKey: ["nfl-projections"], queryFn: api.nflProjections, enabled: needCorr, staleTime: 10 * 60_000 }, sharedClient);
-  const nbaProj = useQuery({ queryKey: ["nba-projections"], queryFn: api.nbaProjections, enabled: needCorr, staleTime: 10 * 60_000 }, sharedClient);
-  const corrQuery = useQuery({ queryKey: ["correlations"], queryFn: api.correlations, enabled: needCorr, staleTime: 10 * 60_000 }, sharedClient);
-  const nbaCorrQuery = useQuery({ queryKey: ["nba-correlations"], queryFn: api.nbaCorrelations, enabled: needCorr, staleTime: 10 * 60_000 }, sharedClient);
-  const positions = useMemo(() => Object.fromEntries([...(nflProj.data ?? []), ...(nbaProj.data ?? [])].map((p) => [p.player_id, p.pos])),
-    [nflProj.data, nbaProj.data]);
-  const corr = useMemo(() => ({ ...corrQuery.data?.pairs, ...nbaCorrQuery.data?.pairs }), [corrQuery.data, nbaCorrQuery.data]);
+  // the leagues the same-game legs come from (a slip can hold any); their market names differ, so one table holds them all
+  // without clashing. In the cache every league shares, so switching league doesn't download them again (the NBA's
+  // projections are ~200 KB)
+  const corrLeagues = useMemo(() => (needCorr ? [...new Set(legs.map(legLeague))] : []), [needCorr, legs]);
+  const projQueries = useQueries({ queries: corrLeagues.map((lg) => ({ queryKey: [`${lg}-projections`], queryFn: () => (lg === "nfl" ? api.nflProjections() : api.leagueProjections(lg)),
+    staleTime: 10 * 60_000 })) }, sharedClient);
+  const corrQueries = useQueries({ queries: corrLeagues.map((lg) => ({ queryKey: [lg === "nfl" ? "correlations" : `${lg}-correlations`], queryFn: () => api.correlations(lg),
+    staleTime: 10 * 60_000 })) }, sharedClient);
+  const projStamp = projQueries.map((q) => q.dataUpdatedAt).join();
+  const corrStamp = corrQueries.map((q) => q.dataUpdatedAt).join();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const positions = useMemo(() => Object.fromEntries(projQueries.flatMap((q) => q.data ?? []).map((p) => [p.player_id, p.pos])), [projStamp]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const corr = useMemo(() => Object.assign({}, ...corrQueries.map((q) => q.data?.pairs ?? {})), [corrStamp]);
 
   const copyText = async (text: string, tag: "link") => {
     try { await navigator.clipboard.writeText(text); setCopied(tag); setTimeout(() => setCopied(null), 1800); } catch { /* clipboard blocked */ }
@@ -129,7 +134,7 @@ export default function BetSlip() {
   const trackKey = (ls: Leg[]) => ls.map((l) => l.id).sort().join(",");
   const trackedNow = (book: string, ls: Leg[]) => { const t = tracked[book]; return t && t.key === trackKey(ls) ? t : null; };
   // "Place bet" records the bet on My bets as it opens the book (signed-in, 21+ members): a parlay at the slip's price, or
-  // singles when its legs span both leagues. Once per bet; "Undo" takes it back if it wasn't placed after all.
+  // singles when its legs span more than one league. Once per bet; "Undo" takes it back if it wasn't placed after all.
   const autoTrack = async (book: string) => {
     const ls = groups.find(([b]) => b === book)?.[1] ?? [];
     const stake = stakeFor(book);

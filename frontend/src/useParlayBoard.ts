@@ -24,14 +24,15 @@ export function useParlayBoard(books: string[], chosenGames: string[], enabled: 
   const mlQueries = useQueries({
     queries: books.map((book) => ({ queryKey: ["parlay-ml", book], queryFn: () => api.moneylines(book, null), enabled })),
   });
-  // anytime-TD picks per book (the plain picks above leave TDs out); the NBA has no touchdown market
-  const hasTd = getLeague() !== "nba";
+  // anytime-TD picks per book (the plain picks above leave TDs out); the daily leagues have no touchdown market
+  const league = getLeague();
+  const hasTd = league === "nfl";
   const tdQueries = useQueries({
     queries: books.map((book) => ({ queryKey: ["parlay-td", book], queryFn: () => api.picks({ ...PARLAY_FILTERS, kind: "td", book }, 1000), enabled: enabled && hasTd })),
   });
   // same-game correlations from the league's latest run (without them, legs are priced as independent)
-  const corrQuery = useQuery({ queryKey: [hasTd ? "correlations" : "nba-correlations"], queryFn: hasTd ? api.correlations : api.nbaCorrelations,
-    enabled, staleTime: 10 * 60_000 }, sharedClient);   // shared with the bet slip, which reads both leagues
+  const corrQuery = useQuery({ queryKey: [league === "nfl" ? "correlations" : `${league}-correlations`], queryFn: () => api.correlations(league),
+    enabled, staleTime: 10 * 60_000 }, sharedClient);   // shared with the bet slip, which reads every league
   const corr = corrQuery.data?.pairs;
   const loading = parlayQueries.some((q) => q.isLoading);
   // no book's props came back: the page says the load failed, rather than that there aren't enough likely plays

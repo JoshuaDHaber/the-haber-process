@@ -404,8 +404,9 @@ def fit_doubles(bt: pd.DataFrame, dists: dict) -> tuple[dict, dict]:
 
 
 # ---------- team ratings and win probability ----------
-def ratings(games: pd.DataFrame, at: date) -> tuple[dict, float]:
-    """(team -> rating in points, home-court points) from games before `at` in this and the previous season."""
+def ratings(games: pd.DataFrame, at: date, ridge: float = ML_RIDGE) -> tuple[dict, float]:
+    """(team -> rating in points, home-court points) from games before `at` in this and the previous season. ridge: the
+    pull of every rating toward 0 (the NHL's, in goals, is its own)."""
     season = espn.season_for(at)
     hist = games[(games.date < at.isoformat()) & (games.season >= season - 1)]
     if hist.empty:
@@ -420,14 +421,14 @@ def ratings(games: pd.DataFrame, at: date) -> tuple[dict, float]:
     y = (hist.home_score - hist.away_score).to_numpy(float)
     days = (pd.Timestamp(at) - pd.to_datetime(hist.date)).dt.days.to_numpy()
     w = 0.5 ** (days / ML_HL_DAYS) * np.where(hist.season.to_numpy() < season, ML_PRIOR_SEASON, 1.0)
-    reg = np.eye(n + 1) * ML_RIDGE
+    reg = np.eye(n + 1) * ridge
     reg[n, n] = 0.01
     with np.errstate(all="ignore"):
         beta = np.linalg.solve(x.T @ (x * w[:, None]) + reg, x.T @ (w * y))
     return {t: float(beta[i]) for t, i in ti.items()}, float(beta[n])
 
 
-def ml_walk_forward(games: pd.DataFrame, start: date, end: date, step_days: int = 7) -> pd.DataFrame:
+def ml_walk_forward(games: pd.DataFrame, start: date, end: date, step_days: int = 7, ridge: float = ML_RIDGE) -> pd.DataFrame:
     """Every game from start to end with the margin predicted from earlier games only (columns as engine/moneyline)."""
     out = []
     d = start
@@ -435,7 +436,7 @@ def ml_walk_forward(games: pd.DataFrame, start: date, end: date, step_days: int 
         nxt = d + timedelta(days=step_days)
         todo = games[(games.date >= d.isoformat()) & (games.date < nxt.isoformat())]
         if len(todo):
-            r, hfa = ratings(games, d)
+            r, hfa = ratings(games, d, ridge)
             if r:
                 for g in todo.itertuples():
                     m = r.get(g.home_team, 0.0) - r.get(g.away_team, 0.0) + hfa
@@ -444,9 +445,9 @@ def ml_walk_forward(games: pd.DataFrame, start: date, end: date, step_days: int 
     return pd.DataFrame(out, columns=["season", "week", "margin", "result", "p_mkt"])
 
 
-def ml_project(games: pd.DataFrame, slate: list[dict], sigma: float, at: date) -> dict:
+def ml_project(games: pd.DataFrame, slate: list[dict], sigma: float, at: date, ridge: float = ML_RIDGE) -> dict:
     """game_id -> the model's view of each slate game, in the shape engine/moneyline.price reads."""
-    r, hfa = ratings(games, at)
+    r, hfa = ratings(games, at, ridge)
     out = {}
     for g in slate:
         m = r.get(g["home"], 0.0) - r.get(g["away"], 0.0) + (0.0 if g.get("neutral") else hfa)

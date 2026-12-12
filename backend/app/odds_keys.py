@@ -1,5 +1,5 @@
-"""Each league's Odds API key and its spare: ODDS_API_KEY / ODDS_API_KEY_NFL_SECONDARY and ODDS_API_KEY_NBA /
-ODDS_API_KEY_NBA_SECONDARY.
+"""Each league's Odds API key and its spare: ODDS_API_KEY / ODDS_API_KEY_NFL_SECONDARY, ODDS_API_KEY_NBA /
+ODDS_API_KEY_NBA_SECONDARY and ODDS_API_KEY_NHL / ODDS_API_KEY_NHL_SECONDARY.
 
 A sync spends the first key down to the credit floor, then switches to the spare and notes that the first one needs
 rotating. Nothing is stored: every sync starts from the first key, so once it's replaced with a fresh one it's used again."""

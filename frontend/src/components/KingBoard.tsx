@@ -1,4 +1,5 @@
 import { IconCalendarOff, IconClock } from "@tabler/icons-react";
+import { gameTeams } from "../league";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { api, type KingRow, type Pick } from "../api";
@@ -88,7 +89,7 @@ export default function KingBoard({ gameday, book, pills, onSelect, games, nextU
   const slate = games.filter((g) => g.gameday === q.data?.gameday);
   const missing = Math.max(0, slate.length - (q.data?.games ?? slate.length));
   const teams = new Set(players.map((r) => r.team));
-  const unprojected = slate.filter((g) => { const [, , away, home] = g.game_id.split("_"); return !teams.has(away) && !teams.has(home); });
+  const unprojected = slate.filter((g) => { const [away, home] = gameTeams(g.game_id); return !teams.has(away) && !teams.has(home); });
   const empty = !q.isLoading && !failed && !players.length;
   return (
     <div className="board">

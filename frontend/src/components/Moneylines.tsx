@@ -37,7 +37,7 @@ function SideRow({ g, s, rec }: { g: MoneylineGame; s: MoneylineSide; rec?: Team
   const pick = started(g) ? null : sidePick(g, s);
   // the record that matters for this game's venue: the home team's at home, the away team's on the road
   const venue = s.home ? rec?.home : rec?.road;
-  const url = s.book ? legLink({ link: s.link, eventLink: s.event_link, book: s.book }, state) : null;
+  const url = s.book ? legLink({ link: s.link, eventLink: s.event_link, book: s.book, gameId: g.game_id }, state) : null;
   return (
     <tr>
       <td className="ml-team"><b>{s.team}</b>{rec && <> <span className="ml-rec">{rec.overall}</span></>} <span className="mut ml-name">{s.home ? "home" : "away"}{venue && ` ${venue}`}</span><span className="mut ml-name"><br />{s.name}</span></td>

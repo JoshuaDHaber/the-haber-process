@@ -18,7 +18,7 @@ from fastapi import HTTPException
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from .db import AltLine, NbaAltLine, NbaOddsLine, OddsLine
+from .db import AltLine, NbaAltLine, NbaOddsLine, NhlAltLine, NhlOddsLine, OddsLine
 
 DECODE = "https://api.sportsbook.fanduel.com/share-bet/decode-short-url/{}"
 SHARE = re.compile(r"sportsbook\.fanduel\.com/addToBetslip\?\S*?\bshareCode=([A-Za-z0-9_-]{4,32})", re.I)
@@ -72,7 +72,7 @@ def decode(code: str, get=None) -> list:
 
 # where the picks are looked for, in order: the main lines, then the alternate lines (a "3+ threes" pick is an alternate
 # line, and FanDuel lists every player of a game in one alternate market, each a selection of it)
-TABLES = (NbaOddsLine, OddsLine, NbaAltLine, AltLine)
+TABLES = (NbaOddsLine, NhlOddsLine, OddsLine, NbaAltLine, NhlAltLine, AltLine)
 
 
 def _leg(row, over: bool) -> dict:

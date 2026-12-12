@@ -2,6 +2,7 @@ import { IconBrandGithub, IconX } from "@tabler/icons-react";
 import { useState } from "react";
 import { INTRO_KEY, REPO_URL } from "../about";
 import type { AutoSync } from "../api";
+import type { League } from "../league";
 import { timeAgo } from "../format";
 import { localWhen } from "../sync";
 import { routeClick } from "./NavLink";
@@ -35,7 +36,7 @@ export function LiveStatus({ facts }: { facts: LiveFacts }) {
 /** The front page's first card: what this site is, that it's running right now, and where to read how it's built.
  *  Hidden for good (in this browser) once the visitor closes it. */
 export default function LiveIntro({ facts, league, aboutHref, onAbout, modelHref, onModel }: {
-  facts: LiveFacts; league: "nfl" | "nba"; aboutHref: string; onAbout: () => void; modelHref: string; onModel: () => void;
+  facts: LiveFacts; league: League; aboutHref: string; onAbout: () => void; modelHref: string; onModel: () => void;
 }) {
   const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(INTRO_KEY) === "1"; } catch { return false; } });
   if (hidden) return null;
@@ -47,10 +48,10 @@ export default function LiveIntro({ facts, league, aboutHref, onAbout, modelHref
   return (
     <section className="card live-intro" aria-labelledby="live-intro-h">
       <button className="icon-btn live-intro-x" onClick={hide} aria-label="Hide this introduction"><IconX size={18} aria-hidden /></button>
-      <h2 id="live-intro-h">A live {league === "nba" ? "NBA" : "NFL"} projection model</h2>
+      <h2 id="live-intro-h">A live {league.toUpperCase()} projection model</h2>
       <p>
-        Every player's stat line is projected from play-by-play history, priced against live sportsbook lines, and checked against
-        what actually happened. The data refreshes on a schedule, so what you see below is this week's real slate.
+        Every player's stat line is projected from {league === "nfl" ? "play-by-play" : "game-log"} history, priced against live sportsbook lines, and checked against
+        what actually happened. The data refreshes on a schedule, so what you see below is {league === "nfl" ? "this week's" : "today's"} real slate.
       </p>
       <LiveStatus facts={facts} />
       <div className="live-intro-links">

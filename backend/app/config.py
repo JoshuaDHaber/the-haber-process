@@ -33,16 +33,22 @@ ODDS_API_KEY_NBA = lambda: os.environ.get("ODDS_API_KEY_NBA")
 # spares: a sync switches to these once the key above reaches the credit floor (app/odds_keys.py)
 ODDS_API_KEY_NFL_SECONDARY = lambda: os.environ.get("ODDS_API_KEY_NFL_SECONDARY")
 ODDS_API_KEY_NBA_SECONDARY = lambda: os.environ.get("ODDS_API_KEY_NBA_SECONDARY")
+# the NHL's own key and spare, as the NBA's
+ODDS_API_KEY_NHL = lambda: os.environ.get("ODDS_API_KEY_NHL")
+ODDS_API_KEY_NHL_SECONDARY = lambda: os.environ.get("ODDS_API_KEY_NHL_SECONDARY")
+KEY_NAMES = {"nfl": ("ODDS_API_KEY", "ODDS_API_KEY_NFL_SECONDARY"), "nba": ("ODDS_API_KEY_NBA", "ODDS_API_KEY_NBA_SECONDARY"),
+             "nhl": ("ODDS_API_KEY_NHL", "ODDS_API_KEY_NHL_SECONDARY")}
 
 
 def odds_keys(league: str = "nfl") -> list[tuple[str, str]]:
     """[(env var, key)] for a league's Odds API keys that are set, the one to spend first first."""
-    names = ("ODDS_API_KEY_NBA", "ODDS_API_KEY_NBA_SECONDARY") if league == "nba" else ("ODDS_API_KEY", "ODDS_API_KEY_NFL_SECONDARY")
-    return [(n, k) for n in names if (k := globals()[n]())]
+    return [(n, k) for n in KEY_NAMES.get(league, KEY_NAMES["nfl"]) if (k := globals()[n]())]
 
 
 # ESPN responses for the NBA model (game logs, rosters, schedule); next to the database so they survive redeploys
 NBA_CACHE = os.environ.get("NBA_CACHE") or os.path.join(BASE_DIR, "data", "nba_cache")
+# the NHL's, beside it (on the same volume in production)
+NHL_CACHE = os.environ.get("NHL_CACHE") or os.path.join(os.path.dirname(NBA_CACHE), "nhl_cache")
 # Scheduled syncs (app/scheduler.py): on by default on Railway, off elsewhere so a laptop never spends credits by itself
 AUTO_SYNC = lambda: os.environ.get("AUTO_SYNC", "1" if os.environ.get("RAILWAY_ENVIRONMENT_NAME") else "0") == "1"
 # sync jobs run in a child process that frees their memory on exit (app/scheduler.py); tests run them in-process

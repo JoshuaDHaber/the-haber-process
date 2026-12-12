@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { deleteAccount, signOut, useAuth } from "../auth";
 import { MAX_FAV_TEAMS, setFavTeams, toggled, useFavorites } from "../favorites";
-import { getLeague, type League } from "../league";
+import { getLeague, LEAGUES, type League } from "../league";
 import { usePref, type Prefs } from "../prefs";
 import { teamsOf } from "../teams";
 import { AccountAvatar } from "./AccountMenu";
@@ -88,7 +88,7 @@ export default function Preferences({ books }: { books: string[] }) {
         <h3 className="sub-h">Your teams</h3>
         <p className="mut">{user?.age_confirmed ? `Their games come first on the Games tab, starred. Up to ${MAX_FAV_TEAMS} per league.`
           : user ? "Confirm you're 21 or older to save your teams." : "Sign in to save your teams: their games come first on the Games tab, starred."}</p>
-        {(getLeague() === "nba" ? ["nba", "nfl"] as const : ["nfl", "nba"] as const).map((l) => <FavTeams key={l} league={l} />)}
+        {[getLeague(), ...LEAGUES.filter((l) => l !== getLeague())].map((l) => <FavTeams key={l} league={l} />)}
       </section>
     </div>
   );

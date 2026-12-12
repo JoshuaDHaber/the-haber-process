@@ -1,12 +1,12 @@
 import { IconUsers } from "@tabler/icons-react";
-import EmptyState from "./EmptyState";
+import EmptyState, { LoadError } from "./EmptyState";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type GameWeather, type Kind, type PlayerHit, type Projection } from "../api";
-import { isDouble, isYesNo, KIND_LABEL, NBA_KINDS, effText, fmtProj, fmtSd, kickoff, matchup, volLabel } from "../format";
+import { isDouble, isYesNo, KIND_LABEL, NBA_KINDS, NHL_KINDS, effText, fmtProj, fmtSd, kickoff, matchup, volLabel } from "../format";
 import { useAuth } from "../auth";
 import { MAX_FAV_PLAYERS, toggleFavPlayer, useFavorites } from "../favorites";
-import { getLeague } from "../league";
+import { getLeague, type League } from "../league";
 import { useDebounced } from "../useDebounced";
 import Avatar from "./Avatar";
 import { FavStar } from "./icons";
@@ -16,20 +16,21 @@ import WeatherNote from "./WeatherNote";
 
 /** Up to this many players side by side. */
 export const MAX_COMPARE = 4;
-const ORDER: Kind[] = ["pass", "ptd", "rush", "rlng", "rec", "recs", "lng", "rr", "td", "ftd", ...NBA_KINDS];
+const ORDER: Kind[] = ["pass", "ptd", "rush", "rlng", "rec", "recs", "lng", "rr", "td", "ftd", ...NBA_KINDS, ...NHL_KINDS];
 /** The chosen players, remembered in this browser per league. */
-const storeKey = (nba: boolean) => (nba ? "comparePlayersNba" : "comparePlayers");
-const stored = (nba: boolean): PlayerHit[] => {
-  try { const v = JSON.parse(localStorage.getItem(storeKey(nba)) ?? "[]"); return Array.isArray(v) ? v.slice(0, MAX_COMPARE) : []; } catch { return []; }
+const storeKey = (league: League) => ({ nfl: "comparePlayers", nba: "comparePlayersNba", nhl: "comparePlayersNhl" })[league];
+const stored = (league: League): PlayerHit[] => {
+  try { const v = JSON.parse(localStorage.getItem(storeKey(league)) ?? "[]"); return Array.isArray(v) ? v.slice(0, MAX_COMPARE) : []; } catch { return []; }
 };
-/** Earliest game first: an NBA player can play twice on the slate, and the compare shows his next game. */
+/** Earliest game first: an NBA or NHL player can play twice on the slate, and the compare shows his next game. */
 const byStart = (a: Projection, b: Projection) => `${a.gameday} ${a.gametime}`.localeCompare(`${b.gameday} ${b.gametime}`);
 
 export default function PlayerCompare({ onSelect, weather = {} }: { onSelect: (id: string, kind: Kind) => void; weather?: Record<string, GameWeather | null | undefined> }) {
-  const nba = getLeague() === "nba";
+  const league = getLeague();
+  const nba = league !== "nfl";   // a daily league
   const noGame = nba ? "Not playing on the slate" : "No projection this week";
-  const [players, setPlayersState] = useState<PlayerHit[]>(() => stored(nba));
-  const setPlayers = (p: PlayerHit[]) => { setPlayersState(p); try { localStorage.setItem(storeKey(nba), JSON.stringify(p)); } catch { /* private mode: not remembered */ } };
+  const [players, setPlayersState] = useState<PlayerHit[]>(() => stored(league));
+  const setPlayers = (p: PlayerHit[]) => { setPlayersState(p); try { localStorage.setItem(storeKey(league), JSON.stringify(p)); } catch { /* private mode: not remembered */ } };
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -39,8 +40,8 @@ export default function PlayerCompare({ onSelect, weather = {} }: { onSelect: (i
   const [favProblem, setFavProblem] = useState("");
   const box = useRef<HTMLDivElement>(null);
 
-  const hits = useQuery({ queryKey: ["player-search", nba, query], queryFn: () => api.searchPlayers(query), enabled: query.length >= 2, placeholderData: (p) => p });
-  const projections = useQuery({ queryKey: ["all-projections", nba], queryFn: api.allProjections });
+  const hits = useQuery({ queryKey: ["player-search", league, query], queryFn: () => api.searchPlayers(query), enabled: query.length >= 2, placeholderData: (p) => p });
+  const projections = useQuery({ queryKey: ["all-projections", league], queryFn: api.allProjections });
   const byPlayer = useMemo(() => {
     const m = new Map<string, Map<Kind, Projection>>();
     for (const p of [...(projections.data ?? [])].sort(byStart)) {
@@ -119,7 +120,7 @@ export default function PlayerCompare({ onSelect, weather = {} }: { onSelect: (i
             return (
               <button key={f.player_id} type="button" className="chip-btn cmp-fav" aria-pressed={on} disabled={!on && full}
                 onClick={() => pickFav(f)} title={on ? `Take ${f.name} out of the comparison` : `Compare ${f.name}`}>
-                <Avatar name={f.name} src={f.headshot} size={22} />{f.name}{!byPlayer.has(f.player_id) && !projections.isLoading && <small className="mut"> · no projection</small>}
+                <Avatar name={f.name} src={f.headshot} size={22} />{f.name}{!byPlayer.has(f.player_id) && !projections.isLoading && !projections.isError && <small className="mut"> · no projection</small>}
               </button>
             );
           })}
@@ -138,8 +139,8 @@ export default function PlayerCompare({ onSelect, weather = {} }: { onSelect: (i
       {favProblem && <p className="err">{favProblem}</p>}
 
       {!players.length ? (
-        <EmptyState icon={IconUsers} title="Pick players to compare">Search for 2 to {MAX_COMPARE} players above to see this week's projections side by side.</EmptyState>
-      ) : (
+        <EmptyState icon={IconUsers} title="Pick players to compare">Search for 2 to {MAX_COMPARE} players above to see {nba ? "the slate's" : "this week's"} projections side by side.</EmptyState>
+      ) : projections.error && !projections.data ? <LoadError what="projections" retry={projections.refetch} /> : (
         <div className="card scroll">
           <table className="t-cmp" style={{ "--n": players.length } as React.CSSProperties}>
             <thead>
@@ -180,7 +181,7 @@ export default function PlayerCompare({ onSelect, weather = {} }: { onSelect: (i
                           title={`Open ${h.name}'s ${KIND_LABEL[k].toLowerCase()}`}>
                           <div className="cmp-val"><b>{fmtProj(k, p.mu)}</b>{!isYesNo(k) && <small className="mut"> {fmtSd(k, p.sd)}</small>}</div>
                           {isYesNo(k)
-                            ? <small className="mut">{p.eff.toFixed(2)} {isDouble(k) ? "stats expected in double figures" : "expected TDs"}</small>
+                            ? <small className="mut">{p.eff.toFixed(2)} {isDouble(k) ? "stats expected in double figures" : k === "ags" ? "expected goals" : "expected TDs"}</small>
                             : <small className="mut">{volLabel(k)} {p.vol.toFixed(1)} · {effLabel} {eff}</small>}
                           {!isYesNo(k) && <Spark values={p.last5} />}
                         </td>

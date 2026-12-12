@@ -5,11 +5,11 @@ import pandas as pd
 from . import market as mkt
 from . import odds
 from .model import median_dist, median_gamma, prob_over_under, prob_over_under_dist
-from .td import (DD_ASSUMED_HOLD, FTD_ASSUMED_HOLD, MIN_MARKET_WEIGHT, TD_ASSUMED_HOLD, TD_MIN_MARKET_WEIGHT,  # noqa: F401
-                 TPL_ASSUMED_HOLD, YES_NO)  # (re-exported for callers and tests)
+from .td import (AGS_ASSUMED_HOLD, DD_ASSUMED_HOLD, FTD_ASSUMED_HOLD, MIN_MARKET_WEIGHT, TD_ASSUMED_HOLD,  # noqa: F401
+                 TD_MIN_MARKET_WEIGHT, TPL_ASSUMED_HOLD, YES_NO)  # (re-exported for callers and tests)
 
 # margin stripped from a lone Yes price
-HOLD = {"td": TD_ASSUMED_HOLD, "ftd": FTD_ASSUMED_HOLD, "dd": DD_ASSUMED_HOLD, "tpl": TPL_ASSUMED_HOLD}
+HOLD = {"td": TD_ASSUMED_HOLD, "ftd": FTD_ASSUMED_HOLD, "dd": DD_ASSUMED_HOLD, "tpl": TPL_ASSUMED_HOLD, "ags": AGS_ASSUMED_HOLD}
 
 
 
@@ -20,7 +20,8 @@ PICK_COLUMNS = [
 ]
 # a quote this far from the consensus line (or 30% of it) is an alternate or stale line; receptions are counted in catches,
 # passing TDs in touchdowns (lines step 0.5 / 1.5 / 2.5, so a whole TD off the consensus is another line)
-# NBA from pts on (threes, steals and blocks step 0.5 / 1.5 / 2.5, like passing TDs)
+# NBA from pts on (threes, steals and blocks step 0.5 / 1.5 / 2.5, like passing TDs); the NHL's from sog on (points
+# and assists sit at 0.5 / 1.5, shots one shot apart)
 # yardage markets flag a projection more than this far from the consensus line (others: outside 0.6-1.67x). Graded weeks
 # 6-10 of 2026: the further rushing, rush + receiving and passing projections sat from the line, the more often the
 # line won (rush Overs the model gave 70%+ hit 12%), and the model's chance alone scored worse than a coin flip.
@@ -28,7 +29,7 @@ PICK_COLUMNS = [
 # disagreement held up (its 70%+ Overs hit 82%).
 YARDS_GAP = {"rush": 0.25, "rec": 0.25, "rr": 0.25, "pass": 0.25}
 STALE_MIN_GAP = {"recs": 1.5, "ptd": 0.9, "pts": 4.0, "reb": 2.0, "ast": 2.0, "threes": 0.9, "pra": 6.0, "pr": 5.0, "pa": 5.0,
-                 "stl": 0.9, "blk": 0.9}
+                 "stl": 0.9, "blk": 0.9, "sog": 1.5, "hpts": 0.9, "hast": 0.9}
 
 
 # Flags beyond the model-market gap, from the NBA's first month of graded picks (Oct 20 to Nov 18, 2026):
@@ -38,7 +39,10 @@ STALE_MIN_GAP = {"recs": 1.5, "ptd": 0.9, "pts": 4.0, "reb": 2.0, "ast": 2.0, "t
 # - EV over MAX_EV (NBA only, the callers' max_ev): those picks lost 13% where 3-5% EV picks made 4.6%. An edge that
 #   big is a model miss far more often than a market one (the calibration curve shrinks most of them now; this catches
 #   what's left).
-LONG_SHOT = {"dd": 400, "tpl": 400}   # yes/no market -> longest Yes price shown on the board
+LONG_SHOT = {"dd": 400, "tpl": 400}
+# markets whose lines sit at 0.5 / 1.5 / 2.5, where a projection-over-line ratio swings wildly: the gap flag compares
+# chances instead, as for anytime TD
+BY_CHANCE = ("ptd", "threes", "stl", "blk", "hpts", "hast")   # yes/no market -> longest Yes price shown on the board
 MAX_EV = 0.20
 
 
@@ -191,7 +195,7 @@ def build_picks(proj: pd.DataFrame, lines: pd.DataFrame, market_weight: float = 
             edge = (p_side - mk) * 100 if is_td else (p.mu - r.line) * (1 if side == "Over" else -1)
             # passing TDs (and NBA threes, steals, blocks) sit at 0.5 / 1.5 / 2.5, where projection-over-line ratios swing wildly, so like anytime TD they
             # compare chances instead
-            by_chance = is_td or r.market in ("ptd", "threes", "stl", "blk")
+            by_chance = is_td or r.market in BY_CHANCE
             ratio = p.mu / max(c.line, 0.5)
             gap = (not (0.6 <= p_side / max(mk, 1e-6) <= 1.67)) if by_chance else \
                 abs(ratio - 1) > YARDS_GAP[r.market] if r.market in YARDS_GAP else not (0.6 <= ratio <= 1.67)

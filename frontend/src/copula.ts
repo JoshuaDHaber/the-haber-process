@@ -20,7 +20,11 @@ export const nbaPositionGroup = (pos: string) => {
   const p = pos.toUpperCase();
   return p.startsWith("C") ? "C" : p.startsWith("F") || p.startsWith("SF") || p.startsWith("PF") ? "F" : "G";
 };
-export const legDesc = (kind: Kind, pos: string) => `${kind}:${NBA_KINDS.has(kind) ? nbaPositionGroup(pos) : pos === "FB" ? "RB" : pos}`;
+const NHL_KINDS = new Set<Kind>(["sog", "hpts", "hast", "ags"]);
+/** F or D from an NHL position (C, LW, RW, D), as backend nhl/espn.position_group. */
+export const nhlPositionGroup = (pos: string) => (pos.toUpperCase().startsWith("D") ? "D" : "F");
+export const legDesc = (kind: Kind, pos: string) =>
+  `${kind}:${NBA_KINDS.has(kind) ? nbaPositionGroup(pos) : NHL_KINDS.has(kind) ? nhlPositionGroup(pos) : pos === "FB" ? "RB" : pos}`;
 export const pairKey = (rel: "same" | "team" | "opp", a: string, b: string) => (a <= b ? `${rel}|${a}|${b}` : `${rel}|${b}|${a}`);
 
 /** The table's correlation for two legs (before their sides are applied); 0 across games or for a pair it doesn't know. */

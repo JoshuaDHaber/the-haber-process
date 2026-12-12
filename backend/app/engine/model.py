@@ -630,8 +630,17 @@ def fit_dist(bt):
 def sd_at(mu, dist):
     """Typical error (standard-deviation scale) at a projection, from a fit_dist table (or {"poisson": True})."""
     if dist.get("poisson"):
-        return float(np.sqrt(max(mu, 0.0)))
+        r = dist.get("nb")
+        return float(np.sqrt(max(mu, 0.0) * (1 + (max(mu, 0.0) / r if r else 0.0))))
     return float(np.interp(mu, dist["mu"], dist["sd"]))
+
+
+def count_dist(mu, dist):
+    """The scipy distribution of a {"poisson": True} table: Poisson(mu), or with "nb": r a negative binomial of that mean
+    and size r (variance mu + mu^2 / r), for counts more spread out than Poisson (NHL shots on goal)."""
+    mu = max(float(mu), 1e-6)
+    r = dist.get("nb")
+    return st.nbinom(r, r / (r + mu)) if r else st.poisson(mu)
 
 
 def prob_over_under_dist(mu, line, dist):
@@ -640,8 +649,9 @@ def prob_over_under_dist(mu, line, dist):
     table underrated their overs by 4-5 points at 1.5+ in the backtest."""
     if dist.get("poisson"):
         k = np.floor(float(line))
-        po = float(st.poisson.sf(k, max(mu, 1e-6)))
-        pu = float(st.poisson.cdf(k - 1 if float(line) == k else k, max(mu, 1e-6)))
+        d = count_dist(mu, dist)
+        po = float(d.sf(k))
+        pu = float(d.cdf(k - 1 if float(line) == k else k))
         return min(max(po, 0.01), 0.99), min(max(pu, 0.01), 0.99)
     sd = sd_at(mu, dist)
 
@@ -659,7 +669,7 @@ def median_dist(mu, dist):
     """The outcome the player beats half the time, from a fit_dist table: below mu when the errors skew right (longest
     rush or reception, where a few long plays pull the average up)."""
     if dist.get("poisson"):
-        return float(st.poisson.median(max(mu, 1e-6)))
+        return float(count_dist(mu, dist).median())
     return float(mu + sd_at(mu, dist) * np.interp(0.5, Z_PROBS, dist["z"]))
 
 

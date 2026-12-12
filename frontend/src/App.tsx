@@ -78,7 +78,7 @@ const gameFromHash = () => new URLSearchParams(window.location.hash.slice(1)).ge
 
 export default function App() {
   const { league } = useLeague();
-  return league === "nba" ? <Suspense fallback={<div className="wrap"><Skeleton kind="page" /></div>}><NbaApp /></Suspense> : <PublicApp />;
+  return league !== "nfl" ? <Suspense fallback={<div className="wrap"><Skeleton kind="page" /></div>}><NbaApp key={league} league={league} /></Suspense> : <PublicApp />;
 }
 
 function PublicApp() {
@@ -313,7 +313,8 @@ function PublicApp() {
       )}
       <CommandSearch league="nfl" games={m.games} onGame={openGame} onPlayer={(id, kind) => select({ id, kind })}
         pages={[...searchPages(groups, (t) => SUB_LABEL[t] ?? TITLE[t], goTab, [["bets", "My bets"], ["account", "Preferences"]]),
-          { key: "league", label: "NBA", group: "Switch league", go: () => setLeague("nba") }]} />
+          { key: "league-nba", label: "NBA", group: "Switch league", go: () => setLeague("nba") },
+          { key: "league-nhl", label: "NHL", group: "Switch league", go: () => setLeague("nhl") }]} />
       <BetSlip />
     </div>
   );

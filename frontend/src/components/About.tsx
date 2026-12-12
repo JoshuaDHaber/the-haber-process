@@ -3,7 +3,7 @@ import { CONTACT_EMAIL, LINKEDIN_URL, REPO_URL, RESUME_FILENAME, RESUME_URL } fr
 import { LiveStatus, type LiveFacts } from "./LiveIntro";
 import { routeClick } from "./NavLink";
 
-/** /about (and /nba/about): what the project is, what's interesting about how it's built, and who built it. Written for someone
+/** /about (and /nba/about, /nhl/about): what the project is, what's interesting about how it's built, and who built it. Written for someone
  *  deciding in a minute whether the work is worth a closer look, so it leads with the summary and the links. Keep the claims
  *  true to the code: README.md's Architecture and Model sections are the long version. */
 export default function About({ facts, modelHref, onModel }: { facts: LiveFacts; modelHref: string; onModel: () => void }) {
@@ -12,7 +12,7 @@ export default function About({ facts, modelHref, onModel }: { facts: LiveFacts;
       <section className="card prose about-lead">
         <p className="about-kicker">A full-stack project by JD Haber</p>
         <p>
-          The Haber Process projects every NFL and NBA player's stat line, prices those projections against live lines from the
+          The Haber Process projects every NFL, NBA and NHL player's stat line, prices those projections against live lines from the
           sportsbooks, and publishes how accurate the model has been. I designed it, built it and run it in production; it updates
           itself on a schedule.
         </p>
@@ -34,7 +34,7 @@ export default function About({ facts, modelHref, onModel }: { facts: LiveFacts;
             <a href={modelHref} onClick={routeClick(onModel)}>Model check</a> page, including where the betting market beats the model.
           </li>
           <li>
-            <b>A scheduled data pipeline.</b> Stats, schedules and rosters from nflverse, injury news from ESPN, prop lines from The Odds
+            <b>A scheduled data pipeline.</b> Stats, schedules and rosters from nflverse and ESPN, injury news from ESPN, prop lines from The Odds
             API and kickoff forecasts from Open-Meteo, pulled by background jobs behind a single-flight lock, on a schedule shaped to fit
             the odds API's monthly quota.
           </li>

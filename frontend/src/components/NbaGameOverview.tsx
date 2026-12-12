@@ -1,9 +1,10 @@
 import { IconClock } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { api, type Game, type Kind, type NbaKind } from "../api";
+import { api, type Game, type Kind } from "../api";
 import type { DrawerPick } from "../playerHash";
-import { KIND_SHORT, NBA_MARKET_TABS, SUB_LABEL, groupOf } from "../format";
+import { KIND_SHORT, NBA_MARKET_TABS, NHL_MARKET_TABS, SUB_LABEL, groupOf } from "../format";
+import { getLeague } from "../league";
 import { useParlayBoard } from "../useParlayBoard";
 import GameContext from "./GameContext";
 import GamePlayerSearch from "./GamePlayerSearch";
@@ -37,13 +38,13 @@ const OVERVIEW_PROPS = 3;
 const PROJ_SHOWN = 10;
 
 /** Stat picker; the combo markets fold into one choice, with a pill per combo below. */
-function KindSeg({ value, onChange }: { value: NbaKind | "all"; onChange: (k: NbaKind | "all") => void }) {
+function KindSeg({ value, onChange }: { value: Kind | "all"; onChange: (k: Kind | "all") => void }) {
   const group = groupOf(value);
-  const pick = (k: Kind | "all") => onChange(k as NbaKind | "all");
+  const pick = onChange;
   return (
     <>
       <div className="seg small" role="group" aria-label="Stat">
-        {NBA_MARKET_TABS.map((k) => typeof k === "object"
+        {(getLeague() === "nhl" ? NHL_MARKET_TABS : NBA_MARKET_TABS).map((k) => typeof k === "object"
           ? <button key={k.label} className={group === k ? "on" : ""} aria-pressed={group === k} onClick={() => group !== k && pick(k.kinds[0])}>{k.label}</button>
           : <button key={k} className={value === k ? "on" : ""} aria-pressed={value === k} onClick={() => pick(k)}>{k === "all" ? "All" : KIND_SHORT[k]}</button>)}
       </div>
@@ -56,13 +57,17 @@ function KindSeg({ value, onChange }: { value: NbaKind | "all"; onChange: (k: Nb
   );
 }
 
-/** One NBA game's page, in tabs under a sticky header: an Overview (win chances, blowout odds, the game script and rundown,
+/** One NBA or NHL game's page, in tabs under a sticky header: an Overview (win chances, blowout odds, the game script and rundown,
  *  the top props and parlay, key injuries), then its props, parlays, projections and both injury reports in full. */
 export default function NbaGameOverview({ game, books, book, onBook, marketWeight, onBack, onSelect }: Props) {
   const id = game.game_id;
+  const league = getLeague() === "nhl" ? "nhl" : "nba";
   const [view, setView] = useGameView(VIEWS);
-  const [propKind, setPropKind] = useState<NbaKind | "all">("all");
-  const [projKind, setProjKind] = useState<NbaKind | "all">("pts");
+  const [propKind, setPropKind] = useState<Kind | "all">("all");
+  const [projKind, setProjKind] = useState<Kind | "all">(league === "nhl" ? "sog" : "pts");
+  const leagueName = league.toUpperCase();
+  const [showReserve, setShowReserve] = useState(false);
+  const syncs = league === "nhl" ? "10:30 AM, 2:30 PM and 5:30 PM ET" : "10 AM, 2 PM and 6 PM ET";
   const base = { side: "all", game: id, book, q: "", minEv: 0, marketWeight, flagged: false } as const;
 
   const moneylines = useQuery({ queryKey: ["moneylines", book, marketWeight], queryFn: () => api.moneylines(book, marketWeight) });
@@ -83,7 +88,7 @@ export default function NbaGameOverview({ game, books, book, onBook, marketWeigh
   const ml = moneylines.data?.find((g) => g.game_id === id);
   const atBook = book !== "all" ? ` at ${book}` : "";
   const pickRow = (p: { player_id: string; kind: Kind; side: "Over" | "Under"; line: number; book: string }) => onSelect(p.player_id, p.kind, { side: p.side, line: p.line, book: p.book });
-  const noProps = { title: "No positive-EV props for this game yet", body: "Books post NBA props the day of the game; the 10 AM, 2 PM and 6 PM ET syncs pick them up." };
+  const noProps = { title: "No positive-EV props for this game yet", body: `Books post ${leagueName} props the day of the game; the ${syncs} syncs pick them up.` };
 
   return (
     <div className="stack go">
@@ -96,7 +101,7 @@ export default function NbaGameOverview({ game, books, book, onBook, marketWeigh
         {ml ? (ml.blowout ? <div className="go-top"><MoneylineCard g={ml} records={game.records} /><BlowoutCard g={ml} /></div> : <MoneylineCard g={ml} records={game.records} />)
           : moneylines.isLoading ? <Skeleton kind="card" label="Loading win chances…" /> : moneylines.error && !moneylines.data ? <LoadError compact what="win chances" retry={moneylines.refetch} /> : <EmptyState icon={IconClock} compact title="No win chances for this game yet">{checkBack()}</EmptyState>}
 
-        <GameContext gameId={id} league="nba" onSelect={onSelect} ml={ml} picks={every.data} />
+        <GameContext gameId={id} league={league} onSelect={onSelect} ml={ml} picks={every.data} />
 
         <OverviewBlock title="Top props" sub={`best EV for this game${atBook}`} more="All props" onMore={() => setView("props")}>
           {every.isLoading ? <Skeleton kind="rows" count={OVERVIEW_PROPS} label="Loading this game's props…" /> : every.error && !every.data ? <LoadError compact what="this game's props" retry={every.refetch} /> :
@@ -108,7 +113,7 @@ export default function NbaGameOverview({ game, books, book, onBook, marketWeigh
           {board.loading ? <Skeleton kind="tiles" count={1} label="Building this game's parlays…" /> : board.failed ? <LoadError compact what="parlays" retry={board.retry} />
             : top ? <ParlayTile p={top} onSelect={onSelect} />
             : board.laddersLoading || board.startersLoading ? <Skeleton kind="tiles" count={1} label="Loading alternate lines…" />
-            : <EmptyState compact title={`No parlays worth a look${board.book ? ` at ${board.book}` : ""} yet`}>{parlayCount ? "The ones built from this game all expect to lose money; they're on the Parlays tab." : "Books post NBA props and alternate lines the day of the game."}</EmptyState>}
+            : <EmptyState compact title={`No parlays worth a look${board.book ? ` at ${board.book}` : ""} yet`}>{parlayCount ? "The ones built from this game all expect to lose money; they're on the Parlays tab." : `Books post ${leagueName} props and alternate lines the day of the game.`}</EmptyState>}
         </OverviewBlock>
 
         <OverviewBlock title="Key injuries" sub="players with props who are out or in doubt" more="Full report" onMore={() => setView("inj")}>
@@ -141,15 +146,16 @@ export default function NbaGameOverview({ game, books, book, onBook, marketWeigh
           <h2 className="parlay-h">Projections</h2>
           <KindSeg value={projKind} onChange={setProjKind} />
           {projections.isLoading ? <Skeleton kind="rows" /> : projections.error && !projections.data ? <LoadError compact what="this game's projections" retry={projections.refetch} /> :
-            <ProjectionsTable key={projKind} nba rows={projections.data ?? []} busy={projections.isPlaceholderData} limit={PROJ_SHOWN} onSelect={(p) => onSelect(p.player_id, p.kind)} />}
+            <ProjectionsTable key={projKind} league={league} rows={projections.data ?? []} busy={projections.isPlaceholderData} limit={PROJ_SHOWN} onSelect={(p) => onSelect(p.player_id, p.kind)} />}
         </section>
       )}
 
       {view === "inj" && (
         <section className="go-sec">
-          <h2 className="parlay-h">Injuries <small>from ESPN; Out players aren't projected</small></h2>
+          <h2 className="parlay-h">Injuries <small>from ESPN; Out{league === "nhl" ? " and IR" : ""} players aren't projected</small>
+            {league === "nhl" && <label className="check go-reserve"><input type="checkbox" checked={showReserve} onChange={(e) => setShowReserve(e.target.checked)} /> Show IR</label>}</h2>
           {injuries.isLoading ? <Skeleton kind="cards" count={2} /> : injuries.error || !injuries.data ? <LoadError compact what="the injury report" retry={injuries.refetch} /> :
-            <GameInjuries game={game} report={injuries.data} onSelect={onSelect} />}
+            <GameInjuries game={game} report={injuries.data} showReserve={showReserve} onSelect={onSelect} />}
         </section>
       )}
       </GamePanel>
