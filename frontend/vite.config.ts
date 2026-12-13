@@ -26,9 +26,9 @@ function pwa(): Plugin {
     },
     transformIndexHtml: () => [
       { tag: "link", attrs: { rel: "manifest", href: `${base}manifest.webmanifest` }, injectTo: "head" },
-      { tag: "link", attrs: { rel: "icon", type: "image/svg+xml", href: `${base}icon.svg` }, injectTo: "head" },
-      { tag: "link", attrs: { rel: "icon", type: "image/png", href: `${base}icon-192.png` }, injectTo: "head" },
-      { tag: "link", attrs: { rel: "apple-touch-icon", href: `${base}apple-touch-icon.png` }, injectTo: "head" },
+      { tag: "link", attrs: { rel: "icon", type: "image/svg+xml", href: `${base}icon.svg?v=2` }, injectTo: "head" },
+      { tag: "link", attrs: { rel: "icon", type: "image/png", href: `${base}icon-192.png?v=2` }, injectTo: "head" },
+      { tag: "link", attrs: { rel: "apple-touch-icon", href: `${base}apple-touch-icon.png?v=2` }, injectTo: "head" },
     ],
   };
 }
