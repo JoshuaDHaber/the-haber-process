@@ -16,7 +16,7 @@ function pwa(): Plugin {
       server.middlewares.use((req, res, next) => {
         const name = req.url?.split("?")[0].slice(base.length);
         if (!name || !files.includes(name)) return next();
-        res.setHeader("Content-Type", name.endsWith(".js") ? "text/javascript" : name.endsWith(".png") ? "image/png"
+        res.setHeader("Content-Type", name.endsWith(".js") ? "text/javascript" : name.endsWith(".png") ? "image/png" : name.endsWith(".svg") ? "image/svg+xml"
           : name.endsWith(".shortcut") ? "application/octet-stream" : name.endsWith(".pdf") ? "application/pdf" : "application/manifest+json");
         res.end(fs.readFileSync(path.join(dir, name)));
       });
@@ -26,6 +26,7 @@ function pwa(): Plugin {
     },
     transformIndexHtml: () => [
       { tag: "link", attrs: { rel: "manifest", href: `${base}manifest.webmanifest` }, injectTo: "head" },
+      { tag: "link", attrs: { rel: "icon", type: "image/svg+xml", href: `${base}icon.svg` }, injectTo: "head" },
       { tag: "link", attrs: { rel: "icon", type: "image/png", href: `${base}icon-192.png` }, injectTo: "head" },
       { tag: "link", attrs: { rel: "apple-touch-icon", href: `${base}apple-touch-icon.png` }, injectTo: "head" },
     ],
