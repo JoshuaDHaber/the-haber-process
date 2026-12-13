@@ -216,7 +216,7 @@ export default function PlayerDrawer({ playerId, initialKind, pick, marketWeight
                   </Bar>
                   {!yesNo && <ReferenceLine y={proj.mu} stroke="var(--acc2)" strokeDasharray="5 3" />}
                   {(kind === "td" || kind === "ags") && <ReferenceLine y={proj.eff} stroke="var(--acc2)" strokeDasharray="5 3" />}
-                  {lines.map((l) => <ReferenceLine key={l} y={l} stroke="var(--bad)" strokeDasharray="2 3" />)}
+                  {lines.map((l) => <ReferenceLine key={l} y={l} stroke="var(--ink)" strokeDasharray="2 3" />)}
                 </BarChart>
               </ResponsiveContainer>
             </div>
