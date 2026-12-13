@@ -1008,6 +1008,15 @@ def refresh_status():
 
 
 # ---------- serve the built React app in production ----------
+def _root_file(dist: str, path: str) -> FileResponse:
+    """A file from the build root (index.html, the icons, the manifest, og-image), or index.html for an app route. These keep
+    the same names across deploys, so they must be revalidated on every use: with no Cache-Control a phone decides for itself
+    how long to keep one, and kept the old app icon for days after a logo change. no-cache still answers 304 from the ETag.
+    (Built files under /assets have hashed names and are mounted separately.)"""
+    f = os.path.join(dist, path)
+    return FileResponse(f if path and os.path.isfile(f) else os.path.join(dist, "index.html"), headers={"Cache-Control": "no-cache"})
+
+
 if os.path.isdir(config.FRONTEND_DIST):
     app.mount("/assets", StaticFiles(directory=os.path.join(config.FRONTEND_DIST, "assets")), name="assets")
 
@@ -1028,5 +1037,4 @@ if os.path.isdir(config.FRONTEND_DIST):
     # HEAD too: link-preview crawlers and uptime checks probe with it, and a 405 reads as a broken page.
     @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     def spa(path: str):
-        f = os.path.join(config.FRONTEND_DIST, path)
-        return FileResponse(f if path and os.path.isfile(f) else os.path.join(config.FRONTEND_DIST, "index.html"))
+        return _root_file(config.FRONTEND_DIST, path)
