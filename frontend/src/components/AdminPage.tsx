@@ -9,7 +9,8 @@ import Logo from "./Logo";
 import { openSignIn } from "./SignIn";
 import ThemeToggle from "./ThemeToggle";
 import Skeleton from "./Skeleton";
-import type { League } from "../league";
+import { LEAGUE_NAME, LEAGUES, type League } from "../league";
+import { LoadError } from "./EmptyState";
 
 const ODDS_TEXT: Record<string, string> = { none: "Model only", missing: "Model + missing odds", thin: "Model + thin top-up", all: "Model + all odds" };
 
@@ -26,7 +27,7 @@ function credits(r: SyncRun): string {
 function RunLog({ id }: { id: number }) {
   const q = useQuery({ queryKey: ["admin-run", id], queryFn: () => api.adminRun(id) });
   if (q.isLoading) return <Skeleton kind="rows" count={4} />;
-  if (q.error || !q.data) return <p className="err">{(q.error as Error)?.message ?? "No log"}</p>;
+  if (q.error || !q.data) return <LoadError what="the run log" retry={q.refetch} compact />;
   return <pre className="runlog">{q.data.log.join("\n") || "(no output)"}{q.data.error ? `\n\n${q.data.error}` : ""}</pre>;
 }
 
@@ -49,6 +50,7 @@ export default function AdminPage({ embedded = false }: { embedded?: boolean }) 
   const qc = useQueryClient();
   const who = useAuth()?.user?.email ?? "";
   const [open, setOpen] = useState<number | null>(null);
+  const [league, setLeague] = useState<"all" | League>("all");
   const [now, setNow] = useState(() => Date.now());
   const state = useQuery({
     queryKey: ["admin", who], queryFn: api.admin, retry: false,
@@ -74,12 +76,15 @@ export default function AdminPage({ embedded = false }: { embedded?: boolean }) 
   const status = (state.error as { status?: number } | null)?.status;
   if (status === 403) return page(<SignIn />);
   if (state.isLoading) return page(<Skeleton kind="cards" />);
-  if (state.error || !state.data) return page(<p className="err">{(state.error as Error)?.message}</p>);
+  if (state.error || !state.data) return page(<LoadError what="the admin page" retry={state.refetch} />);
 
   const d = state.data;
   // each league has its own sync, so an NFL recalibration and an NBA sync can run side by side
   const busy = (league: League) => (league === "nba" ? d.job_nba : league === "nhl" ? d.job_nhl : d.job)?.state === "running";
   const c = d.credits;
+  const slots = d.slots.filter((s) => league === "all" || (s.league ?? "nfl") === league);
+  const runs = d.runs.filter((r) => league === "all" || r.league === league);
+  const leagueName = league === "all" ? "" : `${LEAGUE_NAME[league]} `;
   const confirmRun = (s: ScheduleSlot) => {
     const cost = s.odds_mode === "none" ? "It spends no Odds API credits." : "It fetches odds, which spends credits (never below the floor).";
     if (window.confirm(`Run "${s.label}" now? ${ODDS_TEXT[s.odds_mode]}${s.full ? " with recalibration" : ""}. ${cost}`)) runNow.mutate(s.id);
@@ -121,52 +126,70 @@ export default function AdminPage({ embedded = false }: { embedded?: boolean }) 
       </div>
       {runNow.error && <p className="err">{(runNow.error as Error).message}</p>}
 
-      <h2>Schedule <small className="mut">Eastern time</small></h2>
+      <div className="seg small admin-league" role="group" aria-label="League">
+        {([["all", "All"], ...LEAGUES.map((l) => [l, LEAGUE_NAME[l]] as const)] as const).map(([l, label]) => (
+          <button key={l} className={league === l ? "on" : ""} aria-pressed={league === l} onClick={() => setLeague(l)}>{label}</button>
+        ))}
+      </div>
+
+      <span className="sr-only" role="status" aria-live="polite">{`Showing ${slots.length} ${leagueName}syncs and ${runs.length} runs`}</span>
+
+      <h2>Schedule <small className="mut">· {slots.length} · Eastern time</small></h2>
       <div className="card scroll">
-        <table className="admin-table">
-          <thead><tr><th>When</th><th>Sync</th><th>What it does</th><th>Next</th><th>Last run</th><th /></tr></thead>
+        <table className="admin-table admin-schedule">
+          <thead><tr><th>Sync</th><th>When</th><th>Next</th><th>Last run</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
-            {d.slots.map((s) => (
-              <tr key={s.id}>
-                <td>{s.when}</td>
-                <td><b>{s.label}</b></td>
-                <td className="wrap-cell">{s.why}</td>
-                <td title={localWhen(s.next_at)}>{untilText(s.next_at, now)}</td>
-                <td>{s.last_run ? <><Status s={s.last_run.status} /> <span className="mut">{timeAgo(s.last_run.started_at, now)}</span></> : <span className="mut">never</span>}</td>
-                <td><button className="link" disabled={busy(s.league ?? "nfl") || runNow.isPending} title={busy(s.league ?? "nfl") ? `An ${(s.league ?? "nfl").toUpperCase()} sync is running` : undefined} onClick={() => confirmRun(s)}>Run now</button></td>
-              </tr>
-            ))}
+            {slots.map((s) => {
+              const l = s.league ?? "nfl";
+              return (
+                <tr key={s.id}>
+                  <td className="wrap-cell">
+                    <b>{s.label}</b>{league === "all" && <LeagueTag l={l} />}
+                    <div className="mut slot-why">{s.why}</div>
+                  </td>
+                  <td data-label="When">{s.when}</td>
+                  <td data-label="Next" title={localWhen(s.next_at)}><b>{untilText(s.next_at, now)}</b><div className="mut">{localWhen(s.next_at)}</div></td>
+                  <td data-label="Last run">{s.last_run ? <><Status s={s.last_run.status} /> <span className="mut">{timeAgo(s.last_run.started_at, now)}</span></> : <span className="mut">never</span>}</td>
+                  <td><button className="link" disabled={busy(l) || runNow.isPending} title={busy(l) ? `An ${l.toUpperCase()} sync is running` : undefined} onClick={() => confirmRun(s)}>Run now</button></td>
+                </tr>
+              );
+            })}
+            {!slots.length && <tr><td colSpan={5} className="mut">No {leagueName}syncs are scheduled.</td></tr>}
           </tbody>
         </table>
       </div>
 
-      <h2>Run log</h2>
+      <h2>Run log <small className="mut">· {league === "all" ? `last ${runs.length}` : `${runs.length} of the last ${d.runs.length}`}</small></h2>
       <div className="card scroll">
-        <table className="admin-table">
+        <table className="admin-table admin-runs">
           <thead><tr><th>Started</th><th>Sync</th><th>Trigger</th><th>Week</th><th>Status</th><th>Games</th><th>Credits</th><th>Result</th></tr></thead>
           <tbody>
-            {d.runs.map((r) => (
+            {runs.map((r) => (
               <Fragment key={r.id}>
                 <tr className="clickable" tabIndex={0} aria-expanded={open === r.id}
                   onClick={() => setOpen(open === r.id ? null : r.id)} onKeyDown={(e) => e.key === "Enter" && setOpen(open === r.id ? null : r.id)}>
-                  <td title={new Date(r.started_at + "Z").toLocaleString()}>{localWhen(r.started_at)}</td>
-                  <td>{r.label}</td>
-                  <td className="mut">{r.trigger}</td>
-                  <td>{r.week ? `${r.season} W${r.week}` : "—"}</td>
-                  <td><Status s={r.status} /></td>
-                  <td>{r.odds_mode === "none" ? "—" : r.games_fetched}</td>
-                  <td>{credits(r)}</td>
+                  <td data-label="Started" title={new Date(r.started_at + "Z").toLocaleString()}>{localWhen(r.started_at)}</td>
+                  <td className="run-sync">{r.label}{league === "all" && <LeagueTag l={r.league} />}</td>
+                  <td data-label="Trigger" className="mut">{r.trigger}</td>
+                  <td data-label="Week">{r.week ? `${r.season} W${r.week}` : "—"}</td>
+                  <td data-label="Status"><Status s={r.status} /></td>
+                  <td data-label="Games">{r.odds_mode === "none" ? "—" : r.games_fetched}</td>
+                  <td data-label="Credits">{credits(r)}</td>
                   <td className="wrap-cell">{r.error ?? r.summary}</td>
                 </tr>
-                {open === r.id && <tr><td colSpan={8}><RunLog id={r.id} /></td></tr>}
+                {open === r.id && <tr className="run-open"><td colSpan={8}><RunLog id={r.id} /></td></tr>}
               </Fragment>
             ))}
-            {!d.runs.length && <tr><td colSpan={8} className="mut">No syncs yet. The first one runs at the next scheduled time.</td></tr>}
+            {!runs.length && <tr><td colSpan={8} className="mut">{d.runs.length ? `No ${leagueName}syncs in the last ${d.runs.length} runs.` : "No syncs yet. The first one runs at the next scheduled time."}</td></tr>}
           </tbody>
         </table>
       </div>
     </>)
   );
+}
+
+function LeagueTag({ l }: { l: League }) {
+  return <span className="lg-tag">{LEAGUE_NAME[l]}</span>;
 }
 
 function JobCard({ label, job, now }: { label: string; job: JobStatus; now: number }) {

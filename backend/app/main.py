@@ -946,7 +946,8 @@ def _credit_status(league: str = "nfl") -> CreditStatus:
 
 
 def _run_out(r: SyncRun) -> dict:
-    return dict(id=r.id, slot=r.slot, label=scheduler.BY_ID[r.slot].label if r.slot in scheduler.BY_ID else "Manual sync",
+    league = scheduler.BY_ID[r.slot].league if r.slot in scheduler.BY_ID else next((l for l in ("nba", "nhl") if r.slot.startswith(l)), "nfl")
+    return dict(id=r.id, slot=r.slot, league=league, label=scheduler.BY_ID[r.slot].label if r.slot in scheduler.BY_ID else "Manual sync",
                 trigger=r.trigger, scheduled_for=r.scheduled_for.isoformat() if r.scheduled_for else None,
                 started_at=r.started_at.isoformat(), finished_at=r.finished_at.isoformat() if r.finished_at else None,
                 status=r.status, odds_mode=r.odds_mode, full=r.full, season=r.season, week=r.week,

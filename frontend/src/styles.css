@@ -377,6 +377,29 @@ table.wx-games td.num, table.wx-games th.num { text-align: right; }
 .admin-card { padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; overflow: visible; }
 .admin-card .big.under { color: var(--bad); } .admin-card .big.over { color: var(--good); } .admin-card .job { max-width: none; }
 .admin-table td, .admin-table th { text-align: left; } .admin-table .wrap-cell { white-space: normal; min-width: 240px; }
+.admin-league { margin-top: 20px; }
+.admin-schedule .wrap-cell { min-width: 280px; max-width: 460px; } .admin-schedule td { vertical-align: top; } .admin-schedule .slot-why { font-size: 12px; margin-top: 2px; line-height: 1.4; }
+@media (max-width: 700px) {
+  .admin-schedule thead { display: none; }
+  .admin-schedule, .admin-schedule tbody { display: block; }
+  .admin-schedule tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 12px 14px; border-top: 1px solid var(--line); }
+  .admin-schedule tr:first-child { border-top: 0; }
+  .admin-schedule td { display: block; padding: 0; border: 0; min-width: 0; }
+  .admin-schedule .wrap-cell { grid-column: 1 / -1; min-width: 0; max-width: none; }
+  .admin-schedule td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; color: var(--mut); text-transform: uppercase; letter-spacing: .04em; }
+  .admin-schedule td:last-child { grid-column: 1 / -1; }
+  .admin-schedule td:last-child button { height: 36px; }
+  .admin-runs thead { display: none; }
+  .admin-runs, .admin-runs tbody { display: block; }
+  .admin-runs tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 12px; padding: 12px 14px; border-top: 1px solid var(--line); }
+  .admin-runs tr:first-child { border-top: 0; }
+  .admin-runs td { display: block; padding: 0; border: 0; min-width: 0; }
+  .admin-runs td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; color: var(--mut); text-transform: uppercase; letter-spacing: .04em; }
+  .admin-runs .run-sync { grid-column: 1 / -1; order: -1; font-weight: 700; }
+  .admin-runs .wrap-cell, .admin-runs tr.run-open td, .admin-runs td[colspan] { grid-column: 1 / -1; min-width: 0; }
+}
+.lg-tag { display: inline-block; margin-left: 8px; font-size: 10px; font-weight: 700; letter-spacing: .04em; padding: 1px 6px; border-radius: 6px; background: var(--chip); color: var(--mut); vertical-align: 1px; }
+.admin-table button.link { text-decoration: underline; text-underline-offset: 2px; } .admin-table button.link:disabled { text-decoration: none; }
 .admin-table button.link:disabled { color: var(--mut); cursor: default; }
 .st { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 6px; background: var(--chip); color: var(--acc); }
 .st-ok { background: color-mix(in srgb, var(--good) 15%, transparent); color: var(--good); }
