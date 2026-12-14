@@ -701,6 +701,7 @@ class SyncRunOut(BaseModel):
     id: int
     slot: str
     label: str
+    league: str = "nfl"               # nfl | nba: the slot's league
     trigger: str                      # schedule | catch-up | manual
     scheduled_for: Optional[str] = None
     started_at: str
