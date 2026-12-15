@@ -304,6 +304,21 @@ def test_the_fanatics_text_reads_each_leg_and_the_boost_from_the_struck_through_
 
 
 @pytest.mark.parametrize("reader", ["", "-apple"])
+def test_a_fanatics_same_game_parlay_reads_the_need_over_the_player_and_market(reader):
+    """Fanatics' SGP card: each leg's need on its own line ("1+ -550", "Over 1.5 -180") over "Player - Market". Tesseract
+    garbles one price ("Over 1.5 gt E10)"); Apple's reader lists the prices, and the last leg's market, after the legs."""
+    s = slip_text.parse(slip("fanatics-sgp" + reader))
+    assert (s["sportsbook"], s["bet_type"], s["stake"], s["to_return"]) == ("Fanatics", "parlay", 5.12, 44.44)
+    assert (s["odds"], s["boost"]) == (640, 20.0)   # $37.89 struck through on $5.12 is +640; $44.44 pays 20% more profit
+    assert [(l["player"], l["kind"], l["side"], l["line"]) for l in s["legs"]] == [
+        ("Karl-Anthony Towns", "threes", "Over", 0.5), ("Jabari Smith", "threes", "Over", 1.5), ("OG Anunoby", "threes", "Over", 1.5),
+        ("Landry Shamet", "threes", "Over", 1.5), ("Mikal Bridges", "threes", "Over", 0.5), ("Karl-Anthony Towns", "pra", "Over", 30.5)]
+    odds = [-550, -180, -155, -150, -425, -280]
+    assert [l["odds"] for l in s["legs"]] == (odds if reader else odds[:3] + [None] + odds[4:])
+    assert s["legs"][5]["text"] == "Karl-Anthony Towns 31+ Points + Rebounds + Assists"
+
+
+@pytest.mark.parametrize("reader", ["", "-apple"])
 def test_a_draftkings_bet_slip_with_a_boost_on_only_part_of_the_stake(reader):
     """DraftKings' bet slip before placing: each leg on one line ("30+ | Stefon Diggs Receiving Yards"; Apple's reader
     splits it), a 20% SGP boost "up to max $10 wager" on a $15 stake ($81.75 struck through, $90.65), the stake only on
