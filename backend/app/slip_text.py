@@ -303,11 +303,39 @@ def _fanatics(lines: list[str]) -> list[dict]:
         leg = _leg(name, market, f"{name} {m.group('need')} {market}")
         leg["odds"] = int(m.group("odds")) if m.group("odds") else None
         out.append(leg)
+    if not out:
+        out = _fanatics_sgp(lines)
     if out and all(leg["odds"] is None for leg in out):
         alone = [int(x.strip()) for x in lines if ODDS.fullmatch(x.strip())]
         if len(alone) == len(out):
             for leg, o in zip(out, alone):
                 leg["odds"] = o
+    return out
+
+
+# Fanatics' same game parlay: what the leg needs on a line of its own ("1+", "Over 1.5"), its price beside it (Tesseract can
+# garble it: "Over 1.5 gt E10)"), then the player and market on the next ("Karl-Anthony Towns - Three Pointers Made OU")
+FAN_NEED = re.compile(r"^\W{0,3}(?P<need>\d+(?:\.\d)?\+|(?:Over|Under)\s?\d+(?:\.\d)?)(?:\s+(?P<odds>[+-]\d{3,5})|\s+\S.{0,12})?\s*$")
+FAN_WHO = re.compile(r"^\W{0,3}(?P<name>[A-Z][A-Za-z.'\- ]+?)\s+[-–—]\s+(?P<market>[A-Za-z][A-Za-z +&]+?)(?:\s+OU)?\s*$")
+
+
+def _fanatics_sgp(lines: list[str]) -> list[dict]:
+    """Fanatics' same game parlay. Apple's reader moves the prices, and sometimes the last leg's player and market, past the
+    other legs: so the needs and the players are paired in order when there are as many of each, else only where a player
+    is right under a need."""
+    needs = [(i, FAN_NEED.match(ln)) for i, ln in enumerate(lines) if FAN_NEED.match(ln)]
+    whos = [(i, FAN_WHO.match(ln)) for i, ln in enumerate(lines) if FAN_WHO.match(ln) and _kind(FAN_WHO.match(ln).group("market")) != "other"]
+    if len(needs) == len(whos):
+        pairs = [(n, w) for (_, n), (_, w) in zip(needs, whos)]
+    else:
+        at = dict(needs)
+        pairs = [(at[i - 1], w) for i, w in whos if i - 1 in at]
+    out = []
+    for need, who in pairs:
+        name, market = _name(who.group("name")), " ".join(who.group("market").split())
+        leg = _leg(name, market, f"{name} {need.group('need')} {market}")
+        leg["odds"] = int(need.group("odds")) if need.group("odds") else None
+        out.append(leg)
     return out
 
 
