@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hitRate, hitSplits, seasonStarts, withGaps } from "./gameLog";
-import { hashFor, selectedFromHash } from "./playerHash";
+import { hashFor, selectedFromHash, teamFromHash } from "./playerHash";
 
 const g = (label: string, yards: number, opp = "LA") => ({ label, opp, yards, volume: 0 });
 
@@ -38,6 +38,20 @@ describe("player hash", () => {
   it("ignores a broken link", () => {
     expect(selectedFromHash("#player=00-1&kind=nope")).toBeNull();
     expect(selectedFromHash("#player=00-1&kind=rec&side=Over")).toEqual({ id: "00-1", kind: "rec", pick: undefined });
+  });
+  it("holds a team drawer in the same slot, one drawer at a time", () => {
+    const hash = hashFor(null, "#game=2026_08_CAR_GB", "KC");
+    expect(hash).toBe("#game=2026_08_CAR_GB&team=KC");
+    expect(teamFromHash(hash)).toBe("KC");
+    expect(selectedFromHash(hash)).toBeNull();
+    // opening a player from the team drawer swaps it out
+    const player = hashFor({ id: "00-1", kind: "rec" }, hash);
+    expect(teamFromHash(player)).toBeNull();
+    expect(player).not.toContain("team=");
+    expect(hashFor(null, hash)).toBe("#game=2026_08_CAR_GB");
+    expect(teamFromHash("#team=kc")).toBe("KC");
+    expect(teamFromHash("#team=<script>")).toBeNull();
+    expect(teamFromHash("#team=XYZ")).toBeNull();   // not an NFL team: no drawer, no 404 to retry
   });
 });
 

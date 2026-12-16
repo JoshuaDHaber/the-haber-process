@@ -511,3 +511,38 @@ def test_nba_warming_builds_the_board(nba_client):
     nba_routes.warm_caches()
     assert any(k[3] == "FanDuel" for k in nba_routes._pick_cache)
 
+
+
+def _schedule(team, opp, home, played, nxt):
+    """ESPN's /teams/{team}/schedule: `played` as (date, pf, pa, detail), then the next game at `nxt` (UTC)."""
+    def ev(date, pf=None, pa=None, detail="Final", done=True):
+        me = {"homeAway": "home" if home else "away", "team": {"abbreviation": team}, "score": None if pf is None else {"value": pf}}
+        them = {"homeAway": "away" if home else "home", "team": {"abbreviation": opp}, "score": None if pa is None else {"value": pa}}
+        return {"date": date, "season": {"year": 2027}, "seasonType": {"type": 2}, "competitions": [{"competitors": [me, them],
+                "status": {"type": {"completed": done, "detail": detail, "state": "post" if done else "pre"}}}]}
+    return {"requestedSeason": {"displayName": "2026-27"}, "events": [ev(*p) for p in played] + [ev(nxt, done=False)]}
+
+
+def test_nba_team_drawer(nba_client, monkeypatch):
+    monkeypatch.setattr(espn, "teams", lambda: [dict(id="8", abbr="DET", name="Detroit Pistons")])
+    asked = []
+    monkeypatch.setattr(espn, "get_json", lambda url, max_age_hours=6: asked.append(url) or _schedule(
+        "DET", "BOS", True, [("2026-10-10T23:00Z", 101, 99, "Final"), ("2026-10-12T23:00Z", 95, 104, "Final/OT")], "2026-10-20T23:30Z"))
+    monkeypatch.setattr(nba_routes.standings, "records", lambda *a, **k: {})
+    d = nba_client.get("/api/nba/teams/det").json()
+    assert asked[-1].endswith("/teams/8/schedule")   # by ESPN's team id
+    assert (d["league"], d["name"], d["season_label"], d["streak"]) == ("nba", "Detroit Pistons", "2026-27", "L1")
+    assert d["record"] == {"overall": "1-1", "home": "1-1", "road": "0-0"} and d["games"][1]["ot"] == "OT"
+    n = d["next"]
+    assert n["game_id"] == GID and n["on_slate"] and n["spread"] == 1.5 and n["total"] == 221.5 and n["moneyline"]["odds"] == -130
+    assert d["usage"]["team"] == "DET" and d["ats"] is None
+    assert nba_client.get("/api/nba/teams/XYZ").status_code == 404
+
+
+def test_nba_team_drawer_without_espn(nba_client, monkeypatch):
+    def down(*a, **k):
+        raise OSError("offline")
+    monkeypatch.setattr(espn, "teams", down)
+    monkeypatch.setattr(espn, "get_json", down)
+    d = nba_client.get("/api/nba/teams/BOS").json()
+    assert d["games"] == [] and d["next"] is None and d["name"] == "Boston Celtics"

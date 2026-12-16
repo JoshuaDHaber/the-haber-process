@@ -60,6 +60,8 @@ export default function Sheet({ label, onClose, overlayClass = "", children }: P
       unlock();
       stack.splice(stack.indexOf(me), 1);
       if (opener?.isConnected) opener.focus({ preventScroll: true });
+      // an opener that's gone or can't take focus back (search's input, its dialog closed): the page's main landmark, not <body>
+      if (document.activeElement === document.body || !document.activeElement) document.getElementById("main")?.focus({ preventScroll: true });
     };
   }, []);
 

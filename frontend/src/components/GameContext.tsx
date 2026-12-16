@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import TeamLink from "./TeamLink";
 import { api, type GameWeather, type Kind, type MoneylineGame, type Pick, type ShareRow, type TeamContext } from "../api";
 import { gameRundown } from "../read";
 import { pct } from "../format";
@@ -35,7 +36,8 @@ export function impliedLine(teams: TeamContext[]): string | null {
   return [...t].sort((a, b) => b.implied! - a.implied!).map((x) => `${x.team} ${x.implied!.toFixed(1)}`).join(" · ");
 }
 
-function ShareTable({ rows, team, onSelect }: { rows: ShareRow[]; team: string; onSelect: (id: string, kind: Kind) => void }) {
+/** Each player's share of the team's targets and carries (the game page's roles; the team drawer's usage). */
+export function ShareTable({ rows, team, onSelect }: { rows: ShareRow[]; team: string; onSelect: (id: string, kind: Kind) => void }) {
   if (!rows.length) return <p className="mut board-note">No targets or carries logged for {team} this season yet.</p>;
   const games = rows[0].games;
   return (
@@ -99,7 +101,7 @@ export default function GameContext({ gameId, league, onSelect, ml, picks, weath
         <div className="card ctx-team">
           <header className="ctx-h ctx-both">
             {teams.map((t) => (
-              <span key={t.team} className="ctx-side"><TeamLogo team={t.team} league={league} size={28} /><b>{t.team}</b>
+              <span key={t.team} className="ctx-side"><TeamLogo team={t.team} league={league} size={28} /><b><TeamLink team={t.team} /></b>
                 {t.implied != null && <span className="ctx-pts"><b>{t.implied.toFixed(1)}</b> <span className="mut">implied</span></span>}</span>
             ))}
           </header>
@@ -110,7 +112,7 @@ export default function GameContext({ gameId, league, onSelect, ml, picks, weath
           <div key={t.team} className="card ctx-team">
             <header className="ctx-h">
               <TeamLogo team={t.team} league={league} size={28} />
-              <b>{t.team}</b>
+              <b><TeamLink team={t.team} /></b>
               {t.implied != null && <span className="ctx-pts"><b>{t.implied.toFixed(1)}</b> <span className="mut">implied pts</span></span>}
             </header>
             {t.script.length > 0 && <ul className="ctx-script">{t.script.map((s) => <li key={s}>{s}</li>)}</ul>}

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import TeamLink from "./TeamLink";
 import { IconShieldOff } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import { api, type Game, type Kind, type SoftSpot } from "../api";
@@ -99,7 +100,7 @@ export default function SoftSpots({ league, onSelect, games }: { league: League;
               <li key={`${s.defense}-${s.key}`} className="card spot">
                 <div className="spot-h">
                   <TeamLogo team={s.defense} league={league} size={24} />
-                  <b>{s.defense}</b><span className="mut">vs {spotWho(s.key)}</span>
+                  <b><TeamLink team={s.defense} /></b><span className="mut">vs {spotWho(s.key)}</span>
                   <span className={`row-meta mgrade${tone}`}>Matchup {s.grade}</span>
                 </div>
                 {t.allowed && <p className="spot-allowed">{t.allowed}</p>}

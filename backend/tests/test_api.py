@@ -630,3 +630,48 @@ def test_base_rates_are_public(client):
     for path in ("/api/base-rates", "/api/nba/base-rates"):
         r = client.get(path)
         assert r.status_code == 200 and "rates" in r.json()
+
+
+def _tg(week, away, home, a=None, h=None, spread=None, total=None):
+    return dict(game_id=f"2026_{week:02d}_{away}_{home}", season=2026, week=week, gameday=f"2026-09-{10 + week:02d}", gametime="13:00",
+                game_type="REG", away_team=away, home_team=home, away_score=a, home_score=h, spread_line=spread, total_line=total)
+
+
+@pytest.fixture
+def named(monkeypatch):
+    from app import main
+    for t, n in (("AAA", "Arizona Cardinals"), ("BBB", "Team B")):
+        monkeypatch.setitem(main.odds.TEAM_NAMES, t, n)
+    return main
+
+
+def test_team_endpoint_with_its_game_on_the_slate(client, named, monkeypatch):
+    sched = pd.DataFrame([_tg(1, "AAA", "CCC", 20, 17, spread=-2.5, total=40.0), _tg(4, "BBB", "AAA", spread=3.5, total=44.5)])
+    monkeypatch.setattr(named.data, "cached_schedule", lambda: sched)
+    monkeypatch.setattr(named, "game_context", lambda gid, db: {"teams": [dict(team="AAA", script=["Run-heavy"], players=[])]})
+    monkeypatch.setattr(named.standings, "records", lambda *a, **k: {})   # ESPN down, and no cached copy from another test
+    d = client.get("/api/teams/aaa").json()
+    assert d["team"] == "AAA" and d["name"] == "Arizona Cardinals" and d["season"] == 2026
+    assert d["record"] == {"overall": "1-0", "home": None, "road": None}   # no ESPN record: from the scores
+    assert d["streak"] == "W1" and d["ats"] == "1-0" and d["ou"] == "0-1"
+    assert d["bye_week"] in (2, 3)
+    n = d["next"]
+    assert n["game_id"] == "2026_04_BBB_AAA" and n["on_slate"] and n["opp"] == "BBB" and n["home"] and n["spread"] == 3.5
+    assert n["moneyline"]["team"] == "AAA" and n["moneyline"]["odds"] == -150
+    assert d["usage"]["script"] == ["Run-heavy"] and isinstance(d["defense"], list)
+
+
+def test_team_endpoint_off_the_slate_and_unknown(client, named, monkeypatch):
+    sched = pd.DataFrame([_tg(1, "BBB", "CCC", 7, 10), _tg(5, "BBB", "DDD")])
+    monkeypatch.setattr(named.data, "cached_schedule", lambda: sched)
+    d = client.get("/api/teams/BBB").json()
+    assert d["next"]["game_id"] == "2026_05_BBB_DDD" and not d["next"]["on_slate"] and d["next"]["moneyline"] is None
+    assert d["usage"] is None and d["defense"] == [] and d["ats"] is None and d["streak"] == "L1"
+    assert client.get("/api/teams/XYZ").status_code == 404
+
+
+def test_team_endpoint_before_a_schedule_is_downloaded(client, named, monkeypatch):
+    monkeypatch.setattr(named.data, "cached_schedule", lambda: None)
+    monkeypatch.setattr(named.standings, "records", lambda *a, **k: {})
+    d = client.get("/api/teams/AAA").json()
+    assert d["games"] == [] and d["next"] is None and d["record"] is None

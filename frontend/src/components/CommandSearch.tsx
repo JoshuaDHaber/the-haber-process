@@ -1,25 +1,31 @@
 import { useQuery } from "@tanstack/react-query";
-import { IconCalendarEvent, IconFileText, IconSearch, IconUser } from "@tabler/icons-react";
+import { IconCalendarEvent, IconFileText, IconSearch, IconShield, IconUser } from "@tabler/icons-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { api, type Kind } from "../api";
 import { kickoff } from "../format";
 import type { League } from "../league";
 import { rank } from "../search";
+import { teamLogo } from "../teams";
 import { useDebounced } from "../useDebounced";
+import TeamLogo from "./TeamLogo";
 
 /** A page the search box can go to: its name, where it sits ("Picks"), and how to get there. */
 export interface SearchPage { key: string; label: string; group?: string; go: () => void }
+/** A team the search box can open (its drawer): abbreviation, full name, extra words it answers to ("niners"). */
+export interface SearchTeam { team: string; name: string; keywords?: string; go: () => void }
 interface SearchGame { game_id: string; label: string; gameday: string; gametime: string }
 
 interface Props {
   league: League;
   pages: SearchPage[];
+  /** Teams with a drawer (NFL), found by name, abbreviation or nickname once something is typed. */
+  teams?: SearchTeam[];
   games: SearchGame[];
   onGame: (id: string) => void;
   onPlayer: (id: string, kind: Kind) => void;
 }
 
-interface Item { id: string; kind: "page" | "game" | "player"; label: string; sub?: string; run: () => void }
+interface Item { id: string; kind: "page" | "team" | "game" | "player"; label: string; sub?: string; team?: string; run: () => void }
 
 /** The market a player's drawer opens on from search: his position's main one (the drawer lists the rest). */
 const kindFor = (league: League, pos: string): Kind =>
@@ -28,12 +34,12 @@ const kindFor = (league: League, pos: string): Kind =>
 /** "⌘" on Apple devices, "Ctrl " elsewhere, for the shortcut hints. */
 export const MOD = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl ";
 
-const ICON = { page: IconFileText, game: IconCalendarEvent, player: IconUser };
-const GROUP = { page: "Pages", game: "Games", player: "Players" };
+const ICON = { page: IconFileText, team: IconShield, game: IconCalendarEvent, player: IconUser };
+const GROUP = { page: "Pages", team: "Teams", game: "Games", player: "Players" };
 
 /** ⌘K (Ctrl+K) or "/" from anywhere, or the top bar's search button: one box to jump to any page, any game on the slate,
  *  or any player. A native modal <dialog>, so focus stays inside it, Escape closes it and focus goes back where it was. */
-export default function CommandSearch({ league, pages, games, onGame, onPlayer }: Props) {
+export default function CommandSearch({ league, pages, teams = [], games, onGame, onPlayer }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
@@ -70,6 +76,8 @@ export default function CommandSearch({ league, pages, games, onGame, onPlayer }
     const close = (run: () => void) => () => { setOpen(false); run(); };
     const pageItems: Item[] = rank(pages, q, (p) => `${p.label} ${p.group ?? ""}`, q.trim() ? 5 : 8)
       .map((p) => ({ id: `page-${p.key}`, kind: "page", label: p.label, sub: p.group, run: close(p.go) }));
+    const teamItems: Item[] = q.trim() ? rank(teams, q, (t) => `${t.name} ${t.team} ${t.keywords ?? ""}`, 4)
+      .map((t) => ({ id: `team-${t.team}`, kind: "team", label: t.name, sub: t.team, team: t.team, run: close(t.go) })) : [];
     const gameItems: Item[] = rank(games, q, (g) => g.label, q.trim() ? 5 : 4)
       .map((g) => ({ id: `game-${g.game_id}`, kind: "game", label: g.label, sub: kickoff(g.gameday, g.gametime), run: close(() => onGame(g.game_id)) }));
     const hits = q.trim().length >= 2 ? players.data ?? [] : [];
@@ -77,8 +85,8 @@ export default function CommandSearch({ league, pages, games, onGame, onPlayer }
     const playerItems: Item[] = rank(hits, q, (h) => `${h.name} ${h.team}`, 20).sort((a, b) => Number(b.projected) - Number(a.projected)).slice(0, 8)
       .map((h) => ({ id: `player-${h.player_id}`, kind: "player", label: h.name, sub: `${h.pos} · ${h.team}${h.projected ? "" : league !== "nfl" ? " · not on this slate" : " · no projection this week"}`,
         run: close(() => onPlayer(h.player_id, kindFor(league, h.pos))) }));
-    return [pageItems, gameItems, playerItems].filter((g) => g.length);
-  }, [pages, games, q, players.data, league, onGame, onPlayer]);
+    return [pageItems, teamItems, gameItems, playerItems].filter((g) => g.length);
+  }, [pages, teams, games, q, players.data, league, onGame, onPlayer]);
   const items = groups.flat();
   useEffect(() => setActive(0), [q]);
   const at = Math.min(active, Math.max(items.length - 1, 0));
@@ -120,7 +128,7 @@ export default function CommandSearch({ league, pages, games, onGame, onPlayer }
                 return (
                   <div key={it.id} id={`${listId}-${i}`} role="option" aria-selected={i === at} className={`cmdk-item${i === at ? " on" : ""}`}
                     onMouseMove={() => i !== at && setActive(i)} onClick={it.run}>
-                    <Icon size={16} aria-hidden /><span className="cmdk-label">{it.label}</span>{it.sub && <span className="cmdk-sub">{it.sub}</span>}
+                    {it.team && teamLogo(it.team, league) ? <TeamLogo team={it.team} league={league} size={16} /> : <Icon size={16} aria-hidden />}<span className="cmdk-label">{it.label}</span>{it.sub && <span className="cmdk-sub">{it.sub}</span>}
                   </div>
                 );
               })}

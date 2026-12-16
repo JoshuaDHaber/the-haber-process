@@ -1,4 +1,5 @@
 import { IconCalendarOff, IconClock } from "@tabler/icons-react";
+import TeamLink from "./TeamLink";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useMemo, useState } from "react";
 import { api, type InjuryReport, type LeadGame, type LeadToken, type MoneylineGame, type MoneylineSide } from "../api";
@@ -135,7 +136,7 @@ export default function TokenBoard({ book, marketWeight, gameIds, pills, nextUpd
           <div className="pcell">
             <PickAvatar name={s.name} kind="ml" team={s.team} gameId={g.game_id} size={34} />
             <div>
-              <b>{s.name}</b> <span className="mut">{s.team}</span>
+              <b><TeamLink team={s.team}>{s.name}</TeamLink></b> <span className="mut">{s.team}</span>
               {split && <span className="badge warn flag" title={`The team model gives ${s.team} ${pct(s.p_model, 0)} to win, the books ${pct(s.p_mkt!, 0)}: check the injury report`}>Model ≠ market</span>}
               {!byGame && <><br /><span className="mut">{matchup(opp, s.home)} · {kickoff(g.gameday, g.gametime)}</span></>}
               {showOuts && <KeyOuts report={injuries.data} team={s.team} shared={shared} />}

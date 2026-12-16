@@ -1421,3 +1421,38 @@ button.primary:disabled { background: var(--chip); color: var(--mut); box-shadow
 /* a group's sub-tabs (Picks, Research): the game page's tab row, under the status line, with a rule beneath */
 .sec-tabs { margin: 10px 0 0; border-bottom: 1px solid var(--line); }
 @media (max-width: 700px) { .sec-tabs { margin: 8px -16px 0; } }   /* sticky and full width, as on a game page */
+
+/* a team's name that opens its drawer (TeamLink): reads as the text around it, a dotted underline says it opens something */
+.team-link { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline dotted;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; border-radius: 3px; }
+.team-link:hover { color: var(--acc); text-decoration-color: currentColor; }
+/* inline in headers and cells, so it can't grow to 32px without moving them: an invisible hit area does it instead */
+.team-link { position: relative; } .team-link::after { content: ""; position: absolute; inset: min(-6px, calc((100% - 32px) / 2)) -4px; }
+.team-link:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+
+/* the team drawer (TeamDrawer.tsx): the player drawer's header, facts and verdict card, then its own sections */
+.team-avatar { width: 72px; height: 72px; flex: none; display: grid; place-items: center; border-radius: 999px; background: var(--chip); }
+.drawer.sheet .team-avatar { width: 56px; height: 56px; } .drawer.sheet .team-avatar .team-logo { width: 44px; height: 44px; }
+.td-facts small { font-size: 11px; margin-top: 1px; }
+.td-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; margin-top: 2px; }
+.td-acts .link { font-size: 13px; min-height: 32px; }
+.td-add { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+.td-sec { margin-top: 18px; } .td-sec > .sub-h, .td-sec > .log-h { margin: 0 0 8px; }
+.td-results { padding: 0; overflow-x: auto; border-radius: 16px; }
+.td-results table { font-size: 13px; } .td-results th, .td-results td { padding: 7px 10px; position: static; font-variant-numeric: tabular-nums; }
+.td-results th:nth-child(2), .td-results td:nth-child(2), .td-results th:nth-child(3), .td-results td:nth-child(3) { text-align: left; }
+.td-r { display: inline-block; width: 1.3em; color: var(--mut); } .td-r.w { color: var(--good); }
+.td-mark { display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 3px; margin-left: 4px; border-radius: 4px; font-size: 10px;
+  font-weight: 700; background: color-mix(in srgb, var(--mut) 14%, transparent); color: var(--mut); vertical-align: 1px; }
+.td-mark.w { background: color-mix(in srgb, var(--good) 16%, transparent); color: var(--good); }
+.td-more { margin-top: 8px; min-height: 32px; }
+.td-inj { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.td-inj li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .td-inj .link { font-size: 13px; min-height: 32px; }
+.td-def { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px 16px; }
+.td-def h4 { margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.td-def ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.td-def li { display: grid; grid-template-columns: 22px 1fr; column-gap: 6px; align-items: baseline; }
+.td-def .td-grade { font-weight: 700; justify-content: center; } .td-off { grid-column: 2; font-size: 12px; }
+.td-usage { padding: 0; } .td-usage .ctx-table { margin: 0; border-top: 0; }
+.td-results abbr { text-decoration: none; }
+@media (max-width: 480px) { .td-results table { font-size: 12px; } .td-results th, .td-results td { padding: 7px 6px; } .td-results th:first-child, .td-results td:first-child { padding-left: 10px; } .td-mark { margin-left: 2px; } }

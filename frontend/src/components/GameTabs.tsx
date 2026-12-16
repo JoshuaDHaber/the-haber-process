@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import TeamLink from "./TeamLink";
 import type { Game } from "../api";
 import { kickoff } from "../format";
 import { useOverflowFade } from "../useOverflowFade";
@@ -89,7 +90,7 @@ export function GameHeader({ game, books, book, onBook, onBack, views, view, onV
     <div className="go-bar">
       <div className="go-head" style={{ viewTransitionName: gameTransitionName(game.game_id) } as CSSProperties}>
         <button className="link go-back" onClick={onBack}>← All games</button>
-        <h2 className="go-title"><b>{game.label}</b> <span className="mut">{kickoff(game.gameday, game.gametime)}</span></h2>
+        <h2 className="go-title"><b><GameLabel label={game.label} /></b> <span className="mut">{kickoff(game.gameday, game.gametime)}</span></h2>
         <BookSelect books={books} book={book} onChange={onBook} allLabel="All books (best price)" ariaLabel="Sportsbook for this page" />
       </div>
       <div ref={ref} className={`go-tabs${fade}`} role="tablist" aria-label={`${game.label} sections`} onScroll={onScroll} onKeyDown={keys}>
@@ -102,6 +103,13 @@ export function GameHeader({ game, books, book, onBook, onBack, views, view, onV
       </div>
     </div>
   );
+}
+
+/** "BUF @ KC" with each team opening its drawer (where the page has one). */
+function GameLabel({ label }: { label: string }) {
+  const [away, home] = label.split(" @ ");
+  if (!home) return <>{label}</>;
+  return <><TeamLink team={away} /> @ <TeamLink team={home} /></>;
 }
 
 /** The open tab's panel. Switching tabs from further down the page brings the new tab's top up under the sticky header,

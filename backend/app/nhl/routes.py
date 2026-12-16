@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import books, config, market_fit, standings
+from .. import teams as teamsm
 from ..db import NhlAltLine, NhlOddsLine, NhlPickLog, NhlProjection, NhlRun, SessionLocal, current_lines, player_quotes
 from ..engine import hot as hotm
 from ..engine import moneyline as mlm
@@ -23,7 +24,7 @@ from ..engine.market import curve_for, main_quotes, weight_for
 from ..engine.picks import MAX_EV, best_picks, build_picks
 from ..engine.search import rank_hits
 from ..grading import base_rates as base_rates_for
-from ..schemas import (GameContext, BaseRates, SoftSpot, MarketBoard, AutoSync, BacktestStat, Correlations, Game, GameLogEntry, GradeReport, HistoryPoint, HotOut, HotTeamOut, InjuredPlayer, InjuryReport, KingBoard,
+from ..schemas import (TeamDetail, GameContext, BaseRates, SoftSpot, MarketBoard, AutoSync, BacktestStat, Correlations, Game, GameLogEntry, GradeReport, HistoryPoint, HotOut, HotTeamOut, InjuredPlayer, InjuryReport, KingBoard,
                        LadderOut, MoneylineGame, NhlMeta, NbaRunInfo, NhlSlate, OddsInfo, PickOut, PlayerDetail, PlayerHit, ProjectionOut)
 from . import espn, grading, model
 from . import odds as nhl_odds
@@ -513,3 +514,37 @@ def clear_caches():
     _hot_cache.clear()
     _priced_cache.clear()
     _injuries.cache_clear()
+
+
+@router.get("/teams/{team}", response_model=TeamDetail)
+def team_detail(team: str, book: Optional[str] = None, db: Session = Depends(get_db)):
+    """One team for its drawer: this season's scores from ESPN's team schedule (re-read at most hourly; no lines, so no
+    record against the spread), its record and streak, its next game with the moneyline at `book` when it's on the slate,
+    and then its defense's grades and the game script read."""
+    team = team.upper()
+    if team not in nhl_odds.TEAM_NAMES:
+        raise HTTPException(404, "No such team")
+    run = latest_run(db)
+    ids = {t["abbr"]: t["id"] for t in _try(espn.teams, [])}
+    js = _try(lambda: espn.get_json(f"{espn.SITE}/teams/{ids.get(team, team.lower())}/schedule", max_age_hours=1), {})
+    games, nxt, label = teamsm.espn_season(js, team, espn.GAME_ID_PREFIX + "_")
+    season = run.season if run else int(label.split("-")[0]) + 1 if label else datetime.utcnow().year
+    recs = _try(lambda: standings.records("hockey/nhl", season, config.NHL_CACHE), {})
+    nxt = teamsm.slate_next(nxt, _upcoming(run) if run else [])
+    out = dict(team=team, name=nhl_odds.TEAM_NAMES[team], league="nhl", season=season, season_label=label, games=games,
+               streak=teamsm.streak(games), record=recs.get(team) or (teamsm.split_record(games, True) if games else None))
+    if nxt and nxt["on_slate"]:
+        ml = next((g for g in build_moneylines(db, run, None, book) if g["game_id"] == nxt["game_id"]), None)
+        nxt["moneyline"] = next((s for s in ml["sides"] if s["team"] == team), None) if ml else None
+        out["defense"] = [s for s in soft_spots(db) if s["defense"] == team]
+        out["usage"] = _try(lambda: next((t for t in game_context(nxt["game_id"], db)["teams"] if t["team"] == team), None), None)
+    out["next"] = nxt
+    return out
+
+
+def _try(fn, default):
+    """ESPN or a cached copy, else the default: the drawer still opens with what the app has."""
+    try:
+        return fn()
+    except Exception:
+        return default
