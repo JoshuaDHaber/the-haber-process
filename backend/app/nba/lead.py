@@ -201,20 +201,39 @@ def summary(bt: pd.DataFrame, thresholds=(5, THRESHOLD, 15, 20)) -> dict:
 
 # ---------- the slate ----------
 FIT_KEYS = ("c", "hl_k", "hl_m", "hl_c")   # the fit's settings each game carries, to price any lead at request time
+RECENT = 5                                 # the games the board shows one by one (led by the lead? trailed by it?)
+
+
+def season_games(df: pd.DataFrame) -> dict:
+    """Each team's games in df (date order), as [its largest lead, won, the opponent's largest lead, opponent, date, home]:
+    what token() counts a season record, the opponent's trailed-by record and the last few games from."""
+    rec: dict = {}
+    for r in df.sort_values("date").itertuples():
+        rec.setdefault(r.home, []).append([float(r.home_lead), bool(r.margin > 0), float(r.away_lead), r.away, str(r.date)[:10], True])
+        rec.setdefault(r.away, []).append([float(r.away_lead), bool(r.margin < 0), float(r.home_lead), r.home, str(r.date)[:10], False])
+    return rec
+
+
+def _record(games: list, threshold: float) -> dict:
+    """A team's season against the lead: games, up (went up by it), up_lost (of those, lost), trailed (fell behind by it),
+    and its last RECENT games, oldest first. Runs stored before the opponent's lead was kept have [lead, won] only: those
+    count no trailed games and no recent ones (the next sync fills them in)."""
+    full = [g for g in games if len(g) >= 6]
+    return dict(games=len(games), up=sum(g[0] >= threshold for g in games),
+                up_lost=sum(g[0] >= threshold and not g[1] for g in games),
+                trailed=sum(g[2] >= threshold for g in full) if len(full) == len(games) else None,
+                recent=[dict(date=g[4], opp=g[3], home=g[5], lead=g[0], opp_lead=g[2], won=g[1]) for g in full[-RECENT:]])
 
 
 def project(df: pd.DataFrame, slate: list[dict], blow_fit: dict, season: int) -> tuple[dict, dict]:
     """Each slate game's path from a lead fit on all of history, plus both teams' largest leads this season. Returns
-    (game_id -> dict(mu, sd, c, hl_k, hl_m, hl_c, games, season={team: [[lead, won], ...]}), the fit); mu is the home
+    (game_id -> dict(mu, sd, c, hl_k, hl_m, hl_c, games, season={team: season_games' list}), the fit); mu is the home
     margin's drift."""
     df = _usable(df)
     tr = df[df.home_lead.notna()]
     lf = fit(tr, blow_fit, blowout.rolling_mult(blow_fit, df).loc[tr.index].to_numpy())
     now = df[(df.season == season) & df.home_lead.notna()]
-    rec: dict = {}
-    for r in now.itertuples():
-        rec.setdefault(r.home, []).append([float(r.home_lead), bool(r.margin > 0)])
-        rec.setdefault(r.away, []).append([float(r.away_lead), bool(r.margin < 0)])
+    rec = season_games(now)
     out = {}
     for g in slate:
         if g.get("spread_line") is None:
@@ -228,7 +247,11 @@ def project(df: pd.DataFrame, slate: list[dict], blow_fit: dict, season: int) ->
 def token(priced: list[dict], teams: dict, threshold: float = THRESHOLD) -> list[dict]:
     """Add each side's early-win token to priced moneylines (engine/moneyline.price): the chance it goes up by threshold,
     the chance the token's bet cashes (its blended win chance plus going up and still losing), the EV at its best price,
-    and this season's record (games, games it went up by threshold, of those how many it lost)."""
+    this season's record (games, games it went up by threshold, of those how many it lost), its last RECENT games (led
+    by threshold? trailed by it?), and the opponent's season: games, and how many it trailed by threshold in (None when
+    the run predates it). The opponent's trailed-by record lines up with going up 10 (45% against the teams that trail
+    least, 71% against the ones that trail most), but the spread already prices that in: a walk-forward check on
+    2021-22 to 2026-27 found the model within 1.4 points in every band and no gain from adding it, so it's shown only."""
     for g in priced:
         game = (teams.get(g["game_id"]) or {}).get("lead")
         for s in g["sides"]:
@@ -238,10 +261,10 @@ def token(priced: list[dict], teams: dict, threshold: float = THRESHOLD) -> list
             up, lost = chances(game, threshold, game["mu"] if s["home"] else -game["mu"], game["sd"])
             cash = min(1.0, s["prob"] + float(lost))
             ev = None if s.get("odds") is None else cash * float(american_to_dec(s["odds"])) - 1
-            games = game["season"].get(s["team"], [])
-            s["token"] = dict(threshold=threshold, p_lead=float(up), p_cash=cash, ev=ev, games=len(games),
-                              up=sum(lead >= threshold for lead, _ in games),
-                              up_lost=sum(lead >= threshold and not won for lead, won in games))
+            own = _record(game["season"].get(s["team"], []), threshold)
+            opp = _record(game["season"].get(next((x["team"] for x in g["sides"] if x["team"] != s["team"]), ""), []), threshold)
+            s["token"] = dict(threshold=threshold, p_lead=float(up), p_cash=cash, ev=ev, games=own["games"], up=own["up"],
+                              up_lost=own["up_lost"], recent=own["recent"], opp_games=opp["games"], opp_trailed=opp["trailed"])
     return priced
 
 

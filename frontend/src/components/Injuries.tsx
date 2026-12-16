@@ -109,8 +109,27 @@ export function GameInjuries({ game, report, side = "all", showReserve = false, 
 
 /** Game statuses that keep a player out or put him in doubt. */
 const KEY_STATUS = new Set(["Out", "Suspension", "Doubtful", "Questionable", "Day-To-Day"]);
+/** Out or in doubt, and one who matters: he has props, or (NBA) he's a rotation player, i.e. he has projected minutes (the
+ *  backend sends them only for 12+). A regular who's ruled out has no props (the projections drop him), so props alone
+ *  would miss exactly the absences that move a game. Most minutes first. */
+function key(players: InjuredPlayer[]): InjuredPlayer[] {
+  return players.filter((p) => KEY_STATUS.has(p.status) && (p.kind || p.min != null))
+    .sort((a, b) => (b.min ?? 0) - (a.min ?? 0));
+}
 
-/** A game Overview's injuries: per team, the report's counts and the players with props who are out or in doubt (the ones
+/** Who "Key injuries" means, for the line above the list: the NBA counts rotation players, the NFL players with props. */
+export const keyWho = () => (getLeague() === "nfl" ? "players with props" : "rotation players");
+
+/** A team's key injuries (what KeyInjuries lists), grouped by status, out first. Other boards show these beside a team,
+ *  as "Out: White · Day-to-day: Wembanyama". */
+export function keyInjuries(report: InjuryReport | undefined, team: string): { status: string; players: InjuredPlayer[] }[] {
+  const keyed = key(report?.teams[team] ?? []);
+  return ([["Out", ["Out", "Suspension"]], ["Doubtful", ["Doubtful"]], ["Questionable", ["Questionable"]], ["Day-to-day", ["Day-To-Day"]]] as const)
+    .map(([status, of]) => ({ status, players: keyed.filter((p) => (of as readonly string[]).includes(p.status)) }))
+    .filter((g) => g.players.length);
+}
+
+/** A game Overview's injuries: per team, the report's counts and the key players who are out or in doubt (the ones
  *  that move this game's lines), each opening his drawer. The full report, with practice notes and IR, is its own tab. */
 export function KeyInjuries({ game, report, onSelect }: { game: Game; report: InjuryReport; onSelect: Props["onSelect"] }) {
   const [away, home] = gameTeams(game.game_id);
@@ -119,14 +138,14 @@ export function KeyInjuries({ game, report, onSelect }: { game: Game; report: In
       <div className="inj-teams">
         {[away, home].map((team, i) => {
           const players = (report.teams[team] ?? []).filter((p) => !RESERVE.has(p.status));
-          const key = players.filter((p) => p.kind && KEY_STATUS.has(p.status));
+          const keyed = key(players);
           return (
             <section key={team} className="inj-team">
               <h3><b>{team}</b> <span className="mut">{i ? "home" : "away"}</span></h3>
               <p className="mut inj-sum">{summary(players)}</p>
-              {key.length
-                ? <ul className="inj-list">{key.map((p) => <Row key={p.player_id} p={p} onSelect={onSelect} />)}</ul>
-                : <p className="mut inj-none">No players with props out or in doubt.</p>}
+              {keyed.length
+                ? <ul className="inj-list">{keyed.map((p) => <Row key={p.player_id} p={p} onSelect={onSelect} />)}</ul>
+                : <p className="mut inj-none">No {keyWho()} out or in doubt.</p>}
             </section>
           );
         })}

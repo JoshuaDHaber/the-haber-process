@@ -196,9 +196,14 @@ export interface MoneylineSide {
   odds: number | null; book: string | null; ev: number | null; kelly: number | null; link: string | null; event_link: string | null;
   token?: LeadToken | null;
 }
+/** One of a team's recent games against an early-win lead: its largest lead and the opponent's (the most it trailed by). */
+export interface LeadGame { date: string; opp: string; home: boolean; lead: number; opp_lead: number; won: boolean }
 /** An early-win token on a moneyline, which pays as a winner once the team goes up by `threshold`. The bet cashes if it
- *  goes up by that much or wins (p_cash); games/up/up_lost are this season's record: games, how many it went up, how many of those it lost. */
-export interface LeadToken { threshold: number; p_lead: number; p_cash: number; ev: number | null; games: number; up: number; up_lost: number }
+ *  goes up by that much or wins (p_cash); games/up/up_lost are this season's record: games, how many it went up, how many of those it lost.
+ *  recent: its last 5 games, oldest first. opp_games/opp_trailed: the opponent's season and how many games it trailed by `threshold`
+ *  in (null for a run stored before that was kept). Shown for context only: the spread already prices both in. */
+export interface LeadToken { threshold: number; p_lead: number; p_cash: number; ev: number | null; games: number; up: number; up_lost: number;
+  recent: LeadGame[]; opp_games: number; opp_trailed: number | null }
 /** A team on a winning streak (Who's hot), with its moneyline: `recent` holds its last `window` point margins, oldest first. */
 export interface HotTeam extends MoneylineSide {
   game_id: string; label: string; gameday: string; gametime: string; opp: string;
@@ -233,6 +238,7 @@ export interface InjuredPlayer {
   status: string;     // Out | Doubtful | Questionable | "" (no game status) | IR | PUP | NFI | Reserve
   injury: string; practice: "DNP" | "Limited" | "Full" | ""; rest: boolean;
   kind: Kind | null;  // a market the app projects for him (opens his drawer)
+  min?: number | null; // NBA: projected minutes when healthy (12+: a rotation player, props or not)
   comment?: string;            // ESPN: the latest news line
   return_date?: string | null; // ESPN: estimated return, YYYY-MM-DD
   updated?: string | null;     // ESPN: when the status changed (UTC ISO)

@@ -368,6 +368,8 @@ def injuries(db: Session = Depends(get_db)):
     teams = {t for g in run.games or [] for t in (g["home"], g["away"])}
     props = {pid: kind for pid, kind in db.execute(select(NbaProjection.player_id, NbaProjection.kind)
                                                    .where(NbaProjection.run_id == run.id, NbaProjection.kind == "pts"))}
+    # rotation players' minutes (pipeline: teams[gid]["rotation"]), so a regular ruled out, who has no props, still counts
+    minutes = {pid: m for g in (run.teams or {}).values() for t in (g.get("rotation") or {}).values() for pid, m in t.items()}
     rows, fetched = _injuries(int(time.time() // 900))
     out: dict = {}
     for r in rows:
@@ -376,7 +378,7 @@ def injuries(db: Session = Depends(get_db)):
         out.setdefault(r["team"], []).append(InjuredPlayer(
             player_id=r["player_id"] or r["name"], name=r["name"], pos=r["pos"], team=r["team"], side="off",
             status=r["status"], injury=r["injury"], practice="", rest=False, kind=props.get(r["player_id"]),
-            comment=r["comment"], return_date=r["return_date"], updated=r["updated"]))
+            min=minutes.get(r["player_id"]), comment=r["comment"], return_date=r["return_date"], updated=r["updated"]))
     order = {"Out": 0, "Suspension": 0, "Doubtful": 1, "Questionable": 2, "Day-To-Day": 2, "Probable": 3}
     for players in out.values():
         players.sort(key=lambda p: (order.get(p.status, 4), p.name))

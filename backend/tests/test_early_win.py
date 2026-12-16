@@ -51,14 +51,27 @@ def test_each_upcoming_game_gets_a_path_the_token_prices():
     assert set(paths) == {"g_fav"} and lf["n"] == len(df)                 # no spread, no token
     p = paths["g_fav"]
     g = df[df.home == "H1"].iloc[0]                                       # H1 and A1 met once this season
-    assert p["season"] == {"H1": [[g.home_lead, bool(g.margin > 0)]], "A1": [[g.away_lead, bool(g.margin < 0)]]}
+    assert p["season"] == {"H1": [[g.home_lead, bool(g.margin > 0), g.away_lead, "A1", g.date, True]],
+                           "A1": [[g.away_lead, bool(g.margin < 0), g.home_lead, "H1", g.date, False]]}
     up_home, _ = lead.chances(p, early_win.THRESHOLD, p["mu"], p["sd"])
     up_away, _ = lead.chances(p, early_win.THRESHOLD, -p["mu"], p["sd"])
     assert up_home > up_away                                              # the 7-point favorite goes up 17 more often
     priced = [dict(game_id="g_fav", sides=[dict(team="A1", home=False, prob=0.3, odds=250), dict(team="H1", home=True, prob=0.7, odds=-300)])]
     away, home = lead.token(priced, {"g_fav": {"lead": p}}, early_win.THRESHOLD)[0]["sides"]
     assert away["token"]["threshold"] == early_win.THRESHOLD and away["token"]["p_cash"] > 0.3   # the token adds to a win
-    assert home["token"]["games"] == away["token"]["games"] == 1
+    assert home["token"]["games"] == away["token"]["games"] == home["token"]["opp_games"] == 1
+    assert home["token"]["opp_trailed"] == int(g.home_lead >= early_win.THRESHOLD) and len(home["token"]["recent"]) == 1
+
+
+def test_a_teams_record_keeps_its_last_five_games_and_counts_the_leads_it_fell_behind_by():
+    games = [[float(i), i % 2 == 0, float(20 - i), f"O{i}", f"2026-10-{i + 1:02d}", i % 3 == 0] for i in range(15)]
+    r = lead._record(games, 10)
+    assert (r["games"], r["up"], r["up_lost"], r["trailed"]) == (15, 5, 2, 11)   # up: 10-14 (11, 13 lost); trailed: 0-10
+    assert [g["opp"] for g in r["recent"]] == ["O10", "O11", "O12", "O13", "O14"]   # oldest first
+    assert r["recent"][0] == dict(date="2026-10-11", opp="O10", home=False, lead=10.0, opp_lead=10.0, won=True)
+    # a run stored before the opponent's lead was kept: the season record still counts, the rest waits for the next sync
+    old = lead._record([[12.0, False], [3.0, True]], 10)
+    assert (old["games"], old["up"], old["up_lost"], old["trailed"], old["recent"]) == (2, 1, 1, None, [])
 
 
 def test_walk_forward_predicts_each_season_from_the_ones_before():

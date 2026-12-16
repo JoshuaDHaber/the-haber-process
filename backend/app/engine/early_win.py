@@ -43,10 +43,7 @@ def project(df: pd.DataFrame, teams: dict, season: int) -> tuple[dict, dict]:
     """Each upcoming game's path (teams: moneyline.project's games, with the nflverse spread), plus both teams' largest
     leads this season. Returns (game_id -> nba/lead's per-game dict, the fit): what lead.token prices a token from."""
     lf = fit(df)
-    rec: dict = {}
-    for r in df[df.season == season].itertuples():
-        rec.setdefault(r.home, []).append([float(r.home_lead), bool(r.margin > 0)])
-        rec.setdefault(r.away, []).append([float(r.away_lead), bool(r.margin < 0)])
+    rec = lead.season_games(df[df.season == season])
     out = {}
     for gid, g in teams.items():
         if g.get("spread") is None:
