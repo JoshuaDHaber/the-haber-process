@@ -17,6 +17,7 @@ import LineLadder, { ODDS_RANGE, bestOf, legFor, type Cell, type PlayerCtx } fro
 import LineMovement from "./LineMovement";
 import Sheet from "./Sheet";
 import Skeleton from "./Skeleton";
+import TeamLink from "./TeamLink";
 import TrackBetSheet from "./TrackBetSheet";
 import VsDefense from "./VsDefense";
 import { FavStar } from "./icons";
@@ -69,6 +70,8 @@ export default function PlayerDrawer({ playerId, initialKind, pick, marketWeight
   const baseRates = useQuery({ queryKey: ["base-rates", league], queryFn: () => api.baseRates(league), staleTime: 60 * 60_000 });
   const ladder = useQuery({ queryKey: ["ladder", playerId, kind, ODDS_RANGE, marketWeight], queryFn: () => api.lines(playerId, kind, ODDS_RANGE, marketWeight) });
   const yesNo = isYesNo(kind);
+  // an NFL player's team and opponent open the team drawer (the NBA and NHL have none)
+  const nflTeams = !isPerMinute(initialKind);
   const quotes = ladder.data?.quotes ?? [];
   const atBook = quotes.filter((q) => book === "all" || q.book === book);
   const lines = yesNo ? [] : [...new Set(atBook.filter((q) => !q.alt).map((q) => q.line))].sort((a, b) => a - b);
@@ -128,7 +131,7 @@ export default function PlayerDrawer({ playerId, initialKind, pick, marketWeight
               <Avatar name={data.name} src={data.headshot} size={84} />
               <div>
                 <div className="pd-name"><h2>{data.name}</h2><FavButton player={data} /></div>
-                <div className="mut"><span className="pos-tag">{data.pos}</span> {data.team} {matchup(proj.opp, proj.home)}{proj.thin && <> <span className="badge">Thin history</span></>}</div>
+                <div className="mut"><span className="pos-tag">{data.pos}</span> {nflTeams ? <><TeamLink team={data.team} /> {proj.home ? "vs" : "@"} <TeamLink team={proj.opp} /></> : <>{data.team} {matchup(proj.opp, proj.home)}</>}{proj.thin && <> <span className="badge">Thin history</span></>}</div>
               </div>
             </div>
             {wxText && (

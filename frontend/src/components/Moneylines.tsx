@@ -1,4 +1,5 @@
 import type { MoneylineGame, MoneylineSide, TeamRecord } from "../api";
+import TeamLink from "./TeamLink";
 import { useBetSlip } from "../BetSlipContext";
 import { kickoff, pct } from "../format";
 import { started, sidePick } from "../moneyline";
@@ -40,7 +41,7 @@ function SideRow({ g, s, rec }: { g: MoneylineGame; s: MoneylineSide; rec?: Team
   const url = s.book ? legLink({ link: s.link, eventLink: s.event_link, book: s.book, gameId: g.game_id }, state) : null;
   return (
     <tr>
-      <td className="ml-team"><b>{s.team}</b>{rec && <> <span className="ml-rec">{rec.overall}</span></>} <span className="mut ml-name">{s.home ? "home" : "away"}{venue && ` ${venue}`}</span><span className="mut ml-name"><br />{s.name}</span></td>
+      <td className="ml-team"><b><TeamLink team={s.team} /></b>{rec && <> <span className="ml-rec">{rec.overall}</span></>} <span className="mut ml-name">{s.home ? "home" : "away"}{venue && ` ${venue}`}</span><span className="mut ml-name"><br />{s.name}</span></td>
       <td data-label="Model">{pct(s.p_model, 0)}</td>
       <td data-label="Market">{s.p_mkt == null ? <span className="mut">–</span> : pct(s.p_mkt, 0)}</td>
       <td data-label="Win prob"><b>{pct(s.prob)}</b></td>

@@ -1,4 +1,5 @@
 import { IconFlame, IconSnowflake } from "@tabler/icons-react";
+import TeamLink from "./TeamLink";
 import EmptyState, { focusEmpty, LoadError } from "./EmptyState";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -73,7 +74,7 @@ function HotTeams({ teams, weather, busy }: { teams: HotTeam[]; weather: Record<
                     <div className="pcell">
                       <PickAvatar name={t.name} kind="ml" team={t.team} gameId={t.game_id} size={34} />
                       <div>
-                        <b>{t.name}</b> <span className="mut">{t.team}</span>
+                        <b><TeamLink team={t.team}>{t.name}</TeamLink></b> <span className="mut">{t.team}</span>
                         <br /><span className="mut">{matchup(t.opp, t.home)} · {kickoff(t.gameday, t.gametime)}</span>
                         <span className="row-ctx"><WeatherNote weather={weather[t.game_id]} /></span>
                       </div>

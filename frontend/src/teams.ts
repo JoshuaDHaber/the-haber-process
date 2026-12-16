@@ -40,6 +40,16 @@ const colors = () => BY_LEAGUE[getLeague()];
 /** ESPN's file names where they differ from nflverse's abbreviations. */
 const ESPN_SLUG: Record<string, string> = { LA: "lar", WAS: "wsh" };
 
+/** NFL teams' full names (the search box finds a team's drawer by them). */
+export const NFL_NAMES: Record<string, string> = {
+  ARI: "Arizona Cardinals", ATL: "Atlanta Falcons", BAL: "Baltimore Ravens", BUF: "Buffalo Bills", CAR: "Carolina Panthers", CHI: "Chicago Bears",
+  CIN: "Cincinnati Bengals", CLE: "Cleveland Browns", DAL: "Dallas Cowboys", DEN: "Denver Broncos", DET: "Detroit Lions", GB: "Green Bay Packers",
+  HOU: "Houston Texans", IND: "Indianapolis Colts", JAX: "Jacksonville Jaguars", KC: "Kansas City Chiefs", LA: "Los Angeles Rams",
+  LAC: "Los Angeles Chargers", LV: "Las Vegas Raiders", MIA: "Miami Dolphins", MIN: "Minnesota Vikings", NE: "New England Patriots",
+  NO: "New Orleans Saints", NYG: "New York Giants", NYJ: "New York Jets", PHI: "Philadelphia Eagles", PIT: "Pittsburgh Steelers",
+  SEA: "Seattle Seahawks", SF: "San Francisco 49ers", TB: "Tampa Bay Buccaneers", TEN: "Tennessee Titans", WAS: "Washington Commanders",
+};
+
 /** Every team in a league, alphabetical by abbreviation (the favorite-team picker). */
 export const teamsOf = (league: League) => Object.keys(BY_LEAGUE[league]).sort();
 

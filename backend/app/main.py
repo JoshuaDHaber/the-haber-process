@@ -22,6 +22,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import auth, bet_screens, bets, books, config, grading, slip_sync, market_fit, pipeline, scheduler, standings
+from . import teams as teamsm
 from .db import AltLine, OddsLine, PickLog, Projection, Run, SessionLocal, SyncRun, current_lines, player_quotes, proj_frame
 from .engine import data, early_win, endzone, gamectx, model, odds
 from .engine import dvp as dvpm
@@ -37,7 +38,7 @@ from .nba import lead
 from .nba import routes as nba_routes
 from .nhl import routes as nhl_routes
 from .schemas import (AdminState, Correlations, EndzoneBoard, GradeReport, AltFetchResult, AutoSync, CreditStatus, KeyBalance, SlotOut, SyncRunDetail, SyncRunOut, SyncPlan, GameLogEntry, SoftSpot, MarketBoard, GameContext, BaseRates, VsDefenseOut, VsDefenseRow, HistoryPoint, HotTeamOut, InjuryReport, LadderOut, ByeTeam, Game, JobStatus, Kind, Meta, MoneylineGame, OddsInfo, HotOut, PickOut, PlayerDetail, PlayerHit, ProjectionOut,
-                      RefreshRequest, RunInfo, SiteSettings, Slate)
+                      RefreshRequest, RunInfo, SiteSettings, Slate, TeamDetail)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -588,6 +589,46 @@ def hot_teams(book: Optional[str] = None, game_id: Optional[str] = None, window:
     priced = [g for g in build_moneylines(db, run, None, book) if (not game_id or g["game_id"] == game_id)
               and (market_fit.kickoff_utc(g["gameday"], g["gametime"]) or now) > now]
     return mlm.hot_teams(priced, run.teams, window) if priced else []
+
+
+@app.get("/api/teams/{team}", response_model=TeamDetail)
+def team_detail(team: str, book: Optional[str] = None, db: Session = Depends(get_db)):
+    """One team for its drawer: this season's results with the closing lines (straight up, against the spread, over/under),
+    its streak and bye, its next game with the moneyline at `book` (default the best price), and when it's on this week's
+    slate, its defense's grades by depth slot and its players' usage. From the cached schedule: never downloads."""
+    team = team.upper()
+    if team not in odds.TEAM_NAMES:
+        raise HTTPException(404, "No such team")
+    run = latest_run(db)
+    sched = data.cached_schedule()
+    season = run.season if run else int(sched.season.max()) if sched is not None and not sched.empty else None
+    if season is None:
+        raise HTTPException(404, "No schedule yet")
+    games = teamsm.season_games(sched, season, team) if sched is not None else []
+    recs = standings.records("football/nfl", season, data.CACHE, data.ESPN_TEAMS)
+    out = dict(team=team, name=odds.TEAM_NAMES[team], season=season, games=games, streak=teamsm.streak(games),
+               record=recs.get(team) or (dict(overall=teamsm.record(games)) if games else None),
+               ats=teamsm.record(games, "ats") if any(g["ats"] for g in games) else None,
+               ou=teamsm.record(games, "ou") if any(g["ou"] for g in games) else None,
+               bye_week=teamsm.bye_week(sched, season, team) if sched is not None else None)
+    nxt = teamsm.next_game(sched, season, team) if sched is not None else None
+    if nxt and run:
+        slate = {g for (g,) in db.execute(select(Projection.game_id).where(Projection.run_id == run.id).distinct())}
+        nxt["on_slate"] = nxt["game_id"] in slate
+        if nxt["on_slate"]:
+            ml = next((g for g in build_moneylines(db, run, None, book) if g["game_id"] == nxt["game_id"]), None)
+            nxt["moneyline"] = next((s for s in ml["sides"] if s["team"] == team), None) if ml else None
+            # the run's kickoff: the books' time, when it moved from the schedule's
+            ko = db.execute(select(Projection.gameday, Projection.gametime).where(Projection.run_id == run.id, Projection.game_id == nxt["game_id"])).first()
+            if ko:
+                nxt["gameday"], nxt["gametime"] = ko
+            out["defense"] = [s for s in build_soft_spots(db, run) if s["defense"] == team]
+            try:
+                out["usage"] = next((t for t in game_context(nxt["game_id"], db).get("teams", []) if t["team"] == team), None)
+            except Exception:   # the logs couldn't load: the drawer still has the season and the price
+                out["usage"] = None
+    out["next"] = nxt
+    return out
 
 
 @app.get("/api/injuries", response_model=InjuryReport)

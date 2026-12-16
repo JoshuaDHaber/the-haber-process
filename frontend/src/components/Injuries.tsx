@@ -1,4 +1,5 @@
 import { IconCalendarOff } from "@tabler/icons-react";
+import TeamLink from "./TeamLink";
 import EmptyState from "./EmptyState";
 import { useState } from "react";
 import type { Game, InjuredPlayer, InjuryReport, Kind } from "../api";
@@ -75,7 +76,7 @@ function Team({ team, home, players, side, showReserve, onSelect }: {
   const shown = showReserve ? [...report, ...reserve] : report;   // reserve after the injuries that matter this game
   return (
     <section className="inj-team">
-      <h3><b>{team}</b> <span className="mut">{home ? "home" : "away"}</span></h3>
+      <h3><b><TeamLink team={team} /></b> <span className="mut">{home ? "home" : "away"}</span></h3>
       <p className="mut inj-sum">{summary(report)}{reserve.length > 0 && ` · ${reserve.length} on IR/reserve`}</p>
       {GROUPS.filter(([g]) => side === "all" || g === side).map(([g, label]) => {
         const list = shown.filter((p) => p.side === g);
@@ -141,7 +142,7 @@ export function KeyInjuries({ game, report, onSelect }: { game: Game; report: In
           const keyed = key(players);
           return (
             <section key={team} className="inj-team">
-              <h3><b>{team}</b> <span className="mut">{i ? "home" : "away"}</span></h3>
+              <h3><b><TeamLink team={team} /></b> <span className="mut">{i ? "home" : "away"}</span></h3>
               <p className="mut inj-sum">{summary(players)}</p>
               {keyed.length
                 ? <ul className="inj-list">{keyed.map((p) => <Row key={p.player_id} p={p} onSelect={onSelect} />)}</ul>

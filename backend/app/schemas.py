@@ -1040,3 +1040,47 @@ class NbaSlate(BaseModel):
 class NhlSlate(NbaSlate):
     """The NHL games page in one request (GET /api/nhl/slate)."""
     meta: Optional[NhlMeta] = None
+
+
+class TeamGameOut(BaseModel):
+    """One finished game in a team's season (app/teams.season_games)."""
+    week: int
+    date: str
+    opp: str
+    home: bool
+    pf: float
+    pa: float
+    spread: Optional[float] = None   # its closing spread, positive = favored
+    total: Optional[float] = None
+    ats: Optional[str] = None        # W / L / P against the spread; None without a line
+    ou: Optional[str] = None         # O / U / P against the total
+
+
+class TeamNextGame(BaseModel):
+    game_id: str
+    week: int
+    gameday: str
+    gametime: str
+    opp: str
+    home: bool
+    spread: Optional[float] = None   # positive = favored (nflverse's line; the moneyline below is the books' live price)
+    total: Optional[float] = None
+    on_slate: bool = False           # in this week's run: priced, with props
+    moneyline: Optional[MoneylineSide] = None
+
+
+class TeamDetail(BaseModel):
+    """The team drawer: a team's season, streak, records straight up / against the spread / over-under, its next game
+    with the moneyline, and (when it's on this week's slate) its defense's grades and its players' usage."""
+    team: str
+    name: str
+    season: int
+    record: Optional[TeamRecord] = None   # ESPN's (home/road splits); from the scores when ESPN is down
+    ats: Optional[str] = None
+    ou: Optional[str] = None
+    streak: Optional[str] = None          # "W3"
+    bye_week: Optional[int] = None
+    games: list[TeamGameOut] = []
+    next: Optional[TeamNextGame] = None
+    defense: list[SoftSpot] = []          # its defense against each depth slot and market, softest first (slate teams only)
+    usage: Optional[TeamContext] = None   # its next game's script and shares (slate teams only)
