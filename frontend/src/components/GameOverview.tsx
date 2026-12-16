@@ -8,7 +8,7 @@ import { PARLAY_FILTERS, useParlayBoard } from "../useParlayBoard";
 import GameContext from "./GameContext";
 import GameWeather from "./GameWeather";
 import GamePlayerSearch from "./GamePlayerSearch";
-import { GameInjuries, KeyInjuries } from "./Injuries";
+import { GameInjuries, KeyInjuries, keyWho } from "./Injuries";
 import { MoneylineCard } from "./Moneylines";
 import ParlayTiles, { ParlayTile, topParlay } from "./ParlayTiles";
 import PicksTable from "./PicksTable";
@@ -127,7 +127,7 @@ export default function GameOverview({ game, books, book, onBook, marketWeight, 
             : <EmptyState compact title={`No parlays worth a look${board.book ? ` at ${board.book}` : ""} yet`}>{parlayCount ? "The ones built from this game all expect to lose money; they're on the Parlays tab." : "Books add props and alternate lines as kickoff nears."}</EmptyState>}
         </OverviewBlock>
 
-        <OverviewBlock title="Key injuries" sub="players with props who are out or in doubt" more="Full report" onMore={() => setView("inj")}>
+        <OverviewBlock title="Key injuries" sub={`${keyWho()} who are out or in doubt`} more="Full report" onMore={() => setView("inj")}>
           {injuries.isLoading ? <Skeleton kind="cards" count={1} label="Loading the injury report…" /> : injuries.error || !injuries.data ? <LoadError compact what="the injury report" retry={injuries.refetch} /> :
             <KeyInjuries game={game} report={injuries.data} onSelect={onSelect} />}
         </OverviewBlock>

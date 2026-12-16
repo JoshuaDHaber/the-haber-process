@@ -115,6 +115,7 @@ def run_projections(log: Log = print, now: Optional[datetime] = None) -> Optiona
     ros = model.Rosters(logs)
     matchups = model.dvp(logs, today, pos)   # the matchup grades: context, not in mu (engine/dvp.py)
     rows, excluded = [], []
+    rotation: dict = {}   # game -> team -> player -> projected minutes when healthy: which injured players are regulars
     for g in slate:
         for team, other, home in ((g["away"], g["home"], False), (g["home"], g["away"], True)):
             margin = g.get("spread_line")
@@ -123,6 +124,8 @@ def run_projections(log: Log = print, now: Optional[datetime] = None) -> Optiona
             for p in by_team.get(team, pd.DataFrame()).itertuples():
                 s = st.get(p.player_id)
                 stat = status.get(p.player_id, "")
+                if s and s["min"] >= model.MIN_MINUTES:
+                    rotation.setdefault(g["game_id"], {}).setdefault(team, {})[p.player_id] = round(float(s["min"]), 1)
                 if s and stat in DROP and (n := ros.missed(p.player_id, team, today.isoformat())) is not None:
                     absent.append((p, s, n))
                 if not s or s["min"] < model.MIN_MINUTES:
@@ -165,6 +168,9 @@ def run_projections(log: Log = print, now: Optional[datetime] = None) -> Optiona
                                               game_id=g["game_id"], gameday=g["gameday"], gametime=g["gametime"],
                                               last5=s["last5_" + k], wx=1.0, teammate_out=fresh, parts=parts,
                                               dvp=dv[0] if dv else None, dvp_rank=dv[1] if dv else None, dvp_n=dv[2] if dv else None))
+    for gid, r in rotation.items():
+        if gid in teams:
+            teams[gid]["rotation"] = r
     with SessionLocal() as s:
         run = NbaRun(season=season, slate=dates, backtest=backtest, created_at=now,
                      variance={**dists, "_correlation": corr, "_moneyline": dict(sigma=sigma, halflife_days=model.ML_HL_DAYS,

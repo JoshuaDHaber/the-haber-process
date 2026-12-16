@@ -238,6 +238,7 @@ export interface InjuredPlayer {
   status: string;     // Out | Doubtful | Questionable | "" (no game status) | IR | PUP | NFI | Reserve
   injury: string; practice: "DNP" | "Limited" | "Full" | ""; rest: boolean;
   kind: Kind | null;  // a market the app projects for him (opens his drawer)
+  min?: number | null; // NBA: projected minutes when healthy (12+: a rotation player, props or not)
   comment?: string;            // ESPN: the latest news line
   return_date?: string | null; // ESPN: estimated return, YYYY-MM-DD
   updated?: string | null;     // ESPN: when the status changed (UTC ISO)

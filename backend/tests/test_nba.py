@@ -211,12 +211,15 @@ def test_nba_run_stores_same_game_correlations(monkeypatch):
         corr = run.variance["_correlation"]
         b = run.teams[game["game_id"]]["blowout"]
         path = run.teams[game["game_id"]]["lead"]
+        rotation = run.teams[game["game_id"]]["rotation"]
         kept = s.get(NbaRunTables, rid).tables   # the error tables, kept after the run is pruned
     assert kept == {k: v for k, v in run.variance.items() if not k.startswith("_") or k == "_doubles"} and "pts" in kept
     assert b["games"] == 800 and [c["margin"] for c in b["chances"]] == list(blowout.THRESHOLDS)
     assert 0.1 < b["chances"][1]["p"] < 0.3 and b["chances"][1]["p_away"] > b["chances"][1]["p_home"]   # NY favored by 2.5
     assert path["mu"] < 0 and path["sd"] > 0 and path["season"] == {"BOS": [], "NY": []}   # last season's games don't count
     assert any(m.strip().startswith("lead chances for 1 games") for m in log)
+    # every rotation player's minutes, per team: what marks an injured regular as key on the boards (he has no props once out)
+    assert set(rotation) == {"BOS", "NY"} and set(rotation["BOS"]) == {"g1", "g2"} and all(m > 20 for m in rotation["BOS"].values())
     pairs = corr["pairs"]
     assert pairs["same|pts:G|threes:G"][0] > 0.5
     assert all(abs(r) < 0.3 for k, (r, n) in pairs.items() if not k.startswith("same|"))
@@ -241,6 +244,7 @@ def nba_client(monkeypatch):
                      teams={GID: dict(home="DET", away="BOS", gameday="2026-10-20", gametime="19:30", margin=2.0,
                                       p_home=0.56, home_rating=1.0, away_rating=0.5, spread=1.5, total=221.5,
                                       blowout=dict(games=10000, chances=[dict(margin=20, p=0.18, p_home=0.11, p_away=0.07)]),
+                                      rotation={"DET": {"p1": 34.0}, "BOS": {"p9": 27.5}},
                                       lead=dict(mu=1.5, sd=14.0, c=1.5, hl_k=0.1, hl_m=1.1, hl_c=0.5, games=10000, season={
                                           "DET": [[12.0, False, 4.0, "NY", "2026-10-01", True], [3.0, True, 8.0, "MIA", "2026-10-03", False]],
                                           "BOS": [[6.0, True, 11.0, "NY", "2026-10-01", True], [9.0, True, 2.0, "MIA", "2026-10-02", True],
@@ -336,6 +340,7 @@ def test_nba_injuries_cover_slate_teams(nba_client):
     rep = nba_client.get("/api/nba/injuries").json()
     [p] = rep["teams"]["BOS"]
     assert p["status"] == "Out" and p["comment"] == "Out for the opener" and p["return_date"] == "2026-11-01"
+    assert p["kind"] is None and p["min"] == 27.5   # ruled out, so no props, but a regular: the boards count him as key
 
 
 def test_nba_player_lines_ladder_includes_alternates(nba_client):

@@ -1,7 +1,7 @@
 import { IconCalendarOff, IconClock } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useMemo, useState } from "react";
-import { api, type LeadGame, type LeadToken, type MoneylineGame, type MoneylineSide } from "../api";
+import { api, type InjuryReport, type LeadGame, type LeadToken, type MoneylineGame, type MoneylineSide } from "../api";
 import { kickoff, matchup, pct, slatePhrase } from "../format";
 import type { League } from "../league";
 import { useLeague } from "../LeagueContext";
@@ -12,6 +12,7 @@ import { useSort } from "../useSort";
 import { BookName } from "./BookBadge";
 import EmptyState, { LoadError } from "./EmptyState";
 import HowToRead from "./HowToRead";
+import { keyInjuries, keyWho } from "./Injuries";
 import Info from "./Info";
 import { favored, MoneylineAdd } from "./Moneylines";
 import Skeleton from "./Skeleton";
@@ -25,6 +26,30 @@ const LEAD_SETUP: Record<Exclude<League, "nhl">, { leads: number[]; fanduel: num
   nba: { leads: [5, 8, 10, 12, 15], fanduel: 10, since: "2018-19", news: "an injury or rest day" },
   nfl: { leads: [14, 17, 21], fanduel: 17, since: "2018", news: "an injury or a quarterback change" },
 };
+const lastName = (name: string) => name.split(" ").slice(1).join(" ") || name;
+/** "J. Williams": the short name, with an initial when another key player on the slate shares the last name. */
+const shortName = (name: string, shared: Set<string>) => (shared.has(lastName(name)) ? `${name[0]}.\u00a0${lastName(name)}` : lastName(name));
+/** The injury badges' colour for each status group (Injuries.tsx badge(): out, doubtful, questionable or day-to-day). */
+const TONE: Record<string, string> = { Out: "out", Doubtful: "doubt", Questionable: "quest", "Day-to-day": "quest" };
+
+/** "Out: White · Day-to-day: Wembanyama": a team's key injuries (the game pages' Key injuries: rotation players out or in
+ *  doubt), most minutes first, by last name (an initial when one is shared on the slate). Screen readers get one label
+ *  with full names; the hover title adds position and injury. The prices already move with them: the line is here so a
+ *  big absence, or one newer than the odds, is in view when picking a side. */
+function KeyOuts({ report, team, shared }: { report: InjuryReport | undefined; team: string; shared: Set<string> }) {
+  const groups = keyInjuries(report, team);
+  if (!groups.length) return null;
+  const label = `Key injuries: ${groups.map((g) => `${g.status}: ${g.players.map((p) => p.name).join(", ")}`).join("; ")}`;
+  return (
+    <span className="tok-inj" role="note" aria-label={label}>
+      {groups.map((g, i) => (
+        <span key={g.status} aria-hidden>{i > 0 && " ·\u00a0"}<b className={TONE[g.status]}>{g.status}:</b>{"\u00a0"}
+          {g.players.map((p, j) => <span key={p.player_id} title={`${p.name}, ${p.pos}${p.injury ? ` (${p.injury})` : ""}`}>{j > 0 && ", "}{shortName(p.name, shared)}</span>)}</span>
+      ))}
+    </span>
+  );
+}
+
 /** Model and market this far apart (in win chance) usually means news the model hasn't seen (LEAD_SETUP's news). */
 const SPLIT = 0.12;
 
@@ -69,7 +94,20 @@ export default function TokenBoard({ book, marketWeight, gameIds, pills, nextUpd
   const { leads, fanduel, since, news } = LEAD_SETUP[league === "nhl" ? "nba" : league];
   const [lead, setLead] = useState<number>(fanduel);
   const q = useQuery({ queryKey: ["moneylines", book, marketWeight, lead], queryFn: () => api.moneylines(book, marketWeight, lead), placeholderData: (p) => p });
+  // the game pages' report (same key, so usually already cached): each team's key outs under its name
+  // NBA only: the NFL report has no playing time, so a ruled-out NFL starter (no props once out) can't be told from a
+  // backup, and a line of only the questionable would mislead
+  const showOuts = league === "nba";
+  const injuries = useQuery({ queryKey: ["injuries"], queryFn: api.injuries, refetchInterval: 15 * 60_000, enabled: showOuts });
+  const injuriesFailed = showOuts && !!injuries.error && !injuries.data;
   const slate = useMemo(() => (q.data ?? []).filter((g) => gameIds.includes(g.game_id)), [q.data, gameIds]);
+  // last names more than one key player on the slate has: those get an initial
+  const shared = useMemo(() => {
+    const seen = new Map<string, number>();
+    for (const g of slate) for (const s of g.sides) for (const grp of keyInjuries(injuries.data, s.team))
+      for (const p of grp.players) seen.set(lastName(p.name), (seen.get(lastName(p.name)) ?? 0) + 1);
+    return new Set([...seen].filter(([, n]) => n > 1).map(([k]) => k));
+  }, [slate, injuries.data]);
   // games with no spread yet, so no lead chances: the whole board when it's empty, or a note under it when it isn't
   const unpriced = useMemo(() => slate.filter((g) => !g.sides.some((s) => s.token)), [slate]);
   const rows = useMemo<Row[]>(() => slate.flatMap((g) => g.sides
@@ -100,6 +138,7 @@ export default function TokenBoard({ book, marketWeight, gameIds, pills, nextUpd
               <b>{s.name}</b> <span className="mut">{s.team}</span>
               {split && <span className="badge warn flag" title={`The team model gives ${s.team} ${pct(s.p_model, 0)} to win, the books ${pct(s.p_mkt!, 0)}: check the injury report`}>Model ≠ market</span>}
               {!byGame && <><br /><span className="mut">{matchup(opp, s.home)} · {kickoff(g.gameday, g.gametime)}</span></>}
+              {showOuts && <KeyOuts report={injuries.data} team={s.team} shared={shared} />}
             </div>
           </div>
         </td>
@@ -141,6 +180,7 @@ export default function TokenBoard({ book, marketWeight, gameIds, pills, nextUpd
           <li><b>Token EV</b> <Info term="ev" /> is the bet's return with the token at the price shown. It's highest on underdogs: a favorite that goes up {lead} usually wins anyway, so the token adds little.</li>
           {hasForm && <li><b>This season</b> adds how often the opponent fell behind by {lead}, and <b>Last 5</b> marks each recent game the team led or trailed by {lead}. They show who's in form, but the spread already prices most of it in: the chances don't move with them.</li>}
           {byGame && <li><b>By game</b> puts each matchup's two teams together, away then home; the games follow their better team under the sort.</li>}
+          {showOuts && !injuriesFailed && <li>Under each team, its key injuries: the {keyWho()} who are out or in doubt. The prices already move with them; check one that looks newer than the odds.</li>}
           <li><b>Model ≠ market</b> marks a game where the team model and the books disagree by {Math.round(SPLIT * 100)}+ points, usually {news}. Check the news before trusting either.</li>
         </ol>
       </HowToRead>}
@@ -154,6 +194,8 @@ export default function TokenBoard({ book, marketWeight, gameIds, pills, nextUpd
           <EmptyState icon={IconCalendarOff} title="No games on the slate yet">They appear after the next scheduled update{nextUpdate ? `, ${localWhen(nextUpdate)}` : ""}.</EmptyState>
         )
       ) : <>
+        {/* the injuries under each team come from the injury report: a failure says so above the board, which still stands */}
+        {injuriesFailed && <LoadError compact what="the injury report" retry={injuries.refetch} />}
         <SortBar toggle={toggle} arrow={arrow} options={[["ev", "Token EV"], ["p_cash", "Cashes"], ["p_lead", `Up ${lead}`], ["name", "Team"]]} />
         <div className={`card scroll cards${q.isPlaceholderData ? " refreshing" : ""}`} aria-busy={q.isPlaceholderData}>
           <table className={`t-hot t-hot-teams t-token${hasForm ? " has-form" : ""}`}>

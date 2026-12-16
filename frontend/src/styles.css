@@ -1217,6 +1217,10 @@ header .sub a { color: var(--mut); font-weight: 500; text-decoration: none; } he
 /* the early-win board's last 5: two rows of Y/N marks (led by the lead, trailed by it), each labelled with the team */
 .lead-form { display: inline-grid; grid-template-columns: auto auto; gap: 3px 6px; align-items: center; }
 .lead-form .wl { margin: 0; gap: 2px; } .lead-form .wl i { width: 16px; height: 16px; font-size: 9px; }
+/* the early-win board: a team's key injuries under its name, each status in its injury badge's colour (.inj-badge) */
+.tok-inj { display: block; margin-top: 2px; font-size: 12px; color: var(--mut); white-space: normal; }
+.tok-inj b { font-weight: 700; white-space: nowrap; } .tok-inj b.out { color: var(--bad); }
+.tok-inj b.doubt { color: light-dark(#c2410c, #fb923c); } .tok-inj b.quest { color: light-dark(#6b4e00, #f5d98a); }
 /* the early-win board by game: each matchup's header, then its two sides */
 .t-token tr.game-h th { text-align: left; padding: 14px 10px 6px; font-size: 13px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--ink);
   background: transparent; border-bottom: 1px solid var(--line); }

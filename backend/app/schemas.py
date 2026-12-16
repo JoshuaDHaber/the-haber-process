@@ -639,6 +639,7 @@ class InjuredPlayer(BaseModel):
     practice: str           # DNP | Limited | Full | "" (not on the practice report)
     rest: bool              # a veteran's rest day, not an injury
     kind: Optional[str] = None  # a market the app projects for him (opens his player drawer)
+    min: Optional[float] = None # NBA: his projected minutes when healthy (12+: a rotation player, whether or not he has props)
     comment: str = ""           # ESPN: the latest news line, e.g. "won't play Monday against the Thunder"
     return_date: Optional[str] = None  # ESPN: estimated return, YYYY-MM-DD
     updated: Optional[str] = None      # ESPN: when the status was last updated (UTC ISO)
