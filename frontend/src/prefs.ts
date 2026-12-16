@@ -8,11 +8,13 @@ export interface Prefs {
   game_book: string;
   one_per_player: boolean;
   detailed_cards: boolean;
+  /** The early-win board: both sides of each game together instead of one list. */
+  token_by_game: boolean;
 }
 export type PrefKey = keyof Prefs;
 
 export const PREFERRED_GAME_BOOK = "FanDuel";
-export const DEFAULTS: Prefs = { theme: "auto", game_book: PREFERRED_GAME_BOOK, one_per_player: true, detailed_cards: false };
+export const DEFAULTS: Prefs = { theme: "auto", game_book: PREFERRED_GAME_BOOK, one_per_player: true, detailed_cards: false, token_by_game: false };
 
 // [storage key, read, write]: the formats the app already used
 const STORE: { [K in PrefKey]: [string, (raw: string | null) => Prefs[K], (v: Prefs[K]) => string | null] } = {
@@ -20,6 +22,7 @@ const STORE: { [K in PrefKey]: [string, (raw: string | null) => Prefs[K], (v: Pr
   game_book: ["gameBook", (r) => r || PREFERRED_GAME_BOOK, (v) => v],
   one_per_player: ["picks-one-per-player", (r) => r !== "0", (v) => (v ? "1" : "0")],
   detailed_cards: ["picks-detailed-cards", (r) => r === "1", (v) => (v ? "1" : "0")],
+  token_by_game: ["promos-token-by-game", (r) => r === "1", (v) => (v ? "1" : "0")],
 };
 
 function read(): Prefs {

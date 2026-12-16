@@ -299,6 +299,12 @@ td > .side-label:first-child { font-weight: 700; font-size: 15px; }
   /* its EV chip and + side by side are wider than one column and slid under the team's name: the + goes under the chip */
   .t-hot.t-token td:last-child { grid-column: 4; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
   .t-hot.t-token td:last-child .add { margin: 0; }
+  /* by game, on phones: the header is a plain line above its two cards, and the games sit apart */
+  .t-hot.t-token tr.game-h { display: block; padding: 0; background: none; border: 0; }
+  .t-hot.t-token tr.game-h::after { content: none; }
+  .t-hot.t-token tr.game-h th { display: block; padding: 0 2px; border: 0; }
+  .t-hot.t-token tbody.game-group + tbody.game-group { margin-top: 22px; }
+  .t-hot.t-token tbody.game-group { gap: 8px; }
 
   /* King of the Endzone (six cells, King of the Court's shape): player and his TD EV, then his anytime TD and price, then median TD,
      if he scores, and the headline chance last, where King of the Court puts Leads slate */
@@ -1211,6 +1217,10 @@ header .sub a { color: var(--mut); font-weight: 500; text-decoration: none; } he
 /* the early-win board's last 5: two rows of Y/N marks (led by the lead, trailed by it), each labelled with the team */
 .lead-form { display: inline-grid; grid-template-columns: auto auto; gap: 3px 6px; align-items: center; }
 .lead-form .wl { margin: 0; gap: 2px; } .lead-form .wl i { width: 16px; height: 16px; font-size: 9px; }
+/* the early-win board by game: each matchup's header, then its two sides */
+.t-token tr.game-h th { text-align: left; padding: 14px 10px 6px; font-size: 13px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--ink);
+  background: transparent; border-bottom: 1px solid var(--line); }
+.t-token tbody.game-group:first-of-type tr.game-h th { padding-top: 8px; }
 /* the early-win board's eight columns: the team cell wraps (name, then the Model ≠ market flag) and so does the season record */
 @container board (min-width: 821px) {
   .t-token.has-form td:first-child { white-space: normal; min-width: 200px; }

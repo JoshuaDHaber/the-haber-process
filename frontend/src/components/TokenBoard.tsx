@@ -5,6 +5,7 @@ import { api, type LeadGame, type LeadToken, type MoneylineGame, type MoneylineS
 import { kickoff, matchup, pct, slatePhrase } from "../format";
 import type { League } from "../league";
 import { useLeague } from "../LeagueContext";
+import { usePref } from "../prefs";
 import { sidePick } from "../moneyline";
 import { checkBack, localWhen } from "../sync";
 import { useSort } from "../useSort";
@@ -12,7 +13,7 @@ import { BookName } from "./BookBadge";
 import EmptyState, { LoadError } from "./EmptyState";
 import HowToRead from "./HowToRead";
 import Info from "./Info";
-import { MoneylineAdd } from "./Moneylines";
+import { favored, MoneylineAdd } from "./Moneylines";
 import Skeleton from "./Skeleton";
 import SortBar from "./SortBar";
 import { PickAvatar } from "./TeamLogo";
@@ -34,7 +35,7 @@ type Row = { g: MoneylineGame; s: MoneylineSide; opp: string; name: string; ev: 
 function SeasonRecord({ s, opp }: { s: MoneylineSide; opp: string }) {
   const t = s.token!;
   const own = !t.games ? <>No games yet</> : <>Up {t.threshold} in <b>{t.up}</b> of {t.games}{t.up > 0 && <><br />{t.up_lost} of them lost</>}</>;
-  return <>{own}{t.opp_trailed != null && t.opp_games > 0 && <><br />{opp} trailed {t.threshold} in <b>{t.opp_trailed}</b> of {t.opp_games}</>}</>;
+  return <>{own}{t.opp_trailed != null && t.opp_games > 0 && <><br />{opp} trailed {t.threshold} in <b>{t.opp_trailed}</b>{"\u00a0"}of{"\u00a0"}{t.opp_games}</>}</>;
 }
 
 const shortDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -76,8 +77,43 @@ export default function TokenBoard({ book, marketWeight, gameIds, pills, nextUpd
     .map((s) => ({ g, s, opp: g.sides.find((x) => x.team !== s.team)?.team ?? "", name: s.name,
       ev: s.token!.ev ?? -Infinity, p_cash: s.token!.p_cash, p_lead: s.token!.p_lead }))), [slate]);
   const { sorted, toggle, arrow } = useSort(rows, "ev");
+  // by game: both sides of a matchup together (away, then home, like its label), the games in the order of their best side
+  // under the current sort, so the underdog's token and the favorite's moneyline read side by side
+  const [byGame, group] = usePref("token_by_game");   // follows the account, like Best props' one pick per player
+  const games = useMemo(() => {
+    const out = new Map<string, Row[]>();
+    for (const r of sorted) out.set(r.g.game_id, [...(out.get(r.g.game_id) ?? []), r]);
+    return [...out.values()].map((rs) => [...rs].sort((a, b) => a.g.sides.indexOf(a.s) - b.g.sides.indexOf(b.s)));
+  }, [sorted]);
   // the lead picker and primer explain columns, so they come with the rows: an empty board leads with its message, and a
   // cold load doesn't show them only to take them away
+  // one team-side row: the same in both views, but by game the matchup line under the name is the group's header's
+  const row = ({ g, s, opp }: Row) => {
+    const t = s.token!;
+    const split = s.p_mkt != null && Math.abs(s.p_model - s.p_mkt) >= SPLIT;
+    return (
+      <tr key={`${g.game_id}-${s.team}`}>
+        <td>
+          <div className="pcell">
+            <PickAvatar name={s.name} kind="ml" team={s.team} gameId={g.game_id} size={34} />
+            <div>
+              <b>{s.name}</b> <span className="mut">{s.team}</span>
+              {split && <span className="badge warn flag" title={`The team model gives ${s.team} ${pct(s.p_model, 0)} to win, the books ${pct(s.p_mkt!, 0)}: check the injury report`}>Model ≠ market</span>}
+              {!byGame && <><br /><span className="mut">{matchup(opp, s.home)} · {kickoff(g.gameday, g.gametime)}</span></>}
+            </div>
+          </div>
+        </td>
+        <td data-label="This season" className="mut" title={`Games this season, how many the team led by ${lead} at some point, how many of those it still lost, and how many of ${opp}'s games it trailed by ${lead} in`}><SeasonRecord s={s} opp={opp} /></td>
+        {hasForm && <td data-label="Last 5"><LeadForm t={t} team={s.team} /></td>}
+        <td>{s.odds == null ? <span className="mut">no line</span> : <><b><Tick id={`ml|${g.game_id}|${s.team}|${s.book}`} what="odds" v={s.odds} /></b><br /><span className="mut"><BookName book={s.book!} size={14} /></span></>}</td>
+        <td data-label={`Up ${lead}`}><b>{pct(t.p_lead, 0)}</b><span className="meter" aria-hidden><i style={{ width: `${Math.min(100, t.p_lead * 100)}%` }} /></span></td>
+        <td data-label="Win prob">{pct(s.prob, 0)}</td>
+        <td data-label="Cashes"><b>{pct(t.p_cash, 0)}</b></td>
+        <td className="c-ev">{t.ev == null ? <span className="mut">–</span> : <span className={`ev-pill${t.ev < 0 ? " neg" : ""}`}><Tick id={`token|${g.game_id}|${s.team}|${s.book}`} what="ev" v={t.ev} /></span>}
+          <MoneylineAdd pick={sidePick(g, s)} /></td>
+      </tr>
+    );
+  };
   const failed = !!q.error && !q.data;
   const empty = !q.isLoading && !failed && !sorted.length;
   const hasRows = sorted.length > 0;
@@ -92,6 +128,11 @@ export default function TokenBoard({ book, marketWeight, gameIds, pills, nextUpd
           <span className="mut seg-label">Pays once up by</span>
           {leads.map((n) => <button key={n} className={lead === n ? "on" : ""} aria-pressed={lead === n} onClick={() => setLead(n)}>{n}</button>)}
         </div>}
+        {hasRows && <div className="seg small" role="group" aria-label="Group the rows">
+          <span className="mut seg-label">Show</span>
+          <button className={!byGame ? "on" : ""} aria-pressed={!byGame} onClick={() => group(false)}>List</button>
+          <button className={byGame ? "on" : ""} aria-pressed={byGame} onClick={() => group(true)}>By game</button>
+        </div>}
       </div>
       {hasRows && <HowToRead storageKey="how-to-read-token-dismissed">
         <ol>
@@ -99,6 +140,7 @@ export default function TokenBoard({ book, marketWeight, gameIds, pills, nextUpd
           <li><b>Up {lead}</b> is the chance the team leads by {lead}+ at some point; <b>Cashes</b> adds the games it wins without ever getting there. Both come from the market spread, fitted on every game's largest lead since {since}.</li>
           <li><b>Token EV</b> <Info term="ev" /> is the bet's return with the token at the price shown. It's highest on underdogs: a favorite that goes up {lead} usually wins anyway, so the token adds little.</li>
           {hasForm && <li><b>This season</b> adds how often the opponent fell behind by {lead}, and <b>Last 5</b> marks each recent game the team led or trailed by {lead}. They show who's in form, but the spread already prices most of it in: the chances don't move with them.</li>}
+          {byGame && <li><b>By game</b> puts each matchup's two teams together, away then home; the games follow their better team under the sort.</li>}
           <li><b>Model ≠ market</b> marks a game where the team model and the books disagree by {Math.round(SPLIT * 100)}+ points, usually {news}. Check the news before trusting either.</li>
         </ol>
       </HowToRead>}
@@ -121,34 +163,19 @@ export default function TokenBoard({ book, marketWeight, gameIds, pills, nextUpd
                 <th scope="col">Up {lead}</th><th scope="col">Win prob <Info term="winProb" /></th><th scope="col">Cashes</th><th scope="col">Token EV <Info term="ev" /></th>
               </tr>
             </thead>
-            <tbody>
-              {sorted.map(({ g, s, opp }) => {
-                const t = s.token!;
-                const split = s.p_mkt != null && Math.abs(s.p_model - s.p_mkt) >= SPLIT;
-                return (
-                  <tr key={`${g.game_id}-${s.team}`}>
-                    <td>
-                      <div className="pcell">
-                        <PickAvatar name={s.name} kind="ml" team={s.team} gameId={g.game_id} size={34} />
-                        <div>
-                          <b>{s.name}</b> <span className="mut">{s.team}</span>
-                          {split && <span className="badge warn flag" title={`The team model gives ${s.team} ${pct(s.p_model, 0)} to win, the books ${pct(s.p_mkt!, 0)}: check the injury report`}>Model ≠ market</span>}
-                          <br /><span className="mut">{matchup(opp, s.home)} · {kickoff(g.gameday, g.gametime)}</span>
-                        </div>
-                      </div>
-                    </td>
-                    <td data-label="This season" className="mut" title={`Games this season, how many the team led by ${lead} at some point, how many of those it still lost, and how many of ${opp}'s games it trailed by ${lead} in`}><SeasonRecord s={s} opp={opp} /></td>
-                    {hasForm && <td data-label="Last 5"><LeadForm t={t} team={s.team} /></td>}
-                    <td>{s.odds == null ? <span className="mut">no line</span> : <><b><Tick id={`ml|${g.game_id}|${s.team}|${s.book}`} what="odds" v={s.odds} /></b><br /><span className="mut"><BookName book={s.book!} size={14} /></span></>}</td>
-                    <td data-label={`Up ${lead}`}><b>{pct(t.p_lead, 0)}</b><span className="meter" aria-hidden><i style={{ width: `${Math.min(100, t.p_lead * 100)}%` }} /></span></td>
-                    <td data-label="Win prob">{pct(s.prob, 0)}</td>
-                    <td data-label="Cashes"><b>{pct(t.p_cash, 0)}</b></td>
-                    <td className="c-ev">{t.ev == null ? <span className="mut">–</span> : <span className={`ev-pill${t.ev < 0 ? " neg" : ""}`}><Tick id={`token|${g.game_id}|${s.team}|${s.book}`} what="ev" v={t.ev} /></span>}
-                      <MoneylineAdd pick={sidePick(g, s)} /></td>
+            {byGame ? games.map((rs) => {
+              const g = rs[0].g;
+              return (
+                <tbody key={g.game_id} className="game-group">
+                  <tr className="game-h">
+                    <th colSpan={hasForm ? 8 : 7} scope="rowgroup">
+                      <b>{g.label}</b> <span className="mut">· {kickoff(g.gameday, g.gametime)}{g.spread != null && <> · {favored(g, g.spread)}</>}</span>
+                    </th>
                   </tr>
-                );
-              })}
-            </tbody>
+                  {rs.map(row)}
+                </tbody>
+              );
+            }) : <tbody>{sorted.map(row)}</tbody>}
           </table>
         </div>
         {!hasForm && <p className="mut board-note">Each team's last 5 games and how often its opponent trailed by {lead} fill in at the next update{nextUpdate ? `, ${localWhen(nextUpdate)}` : ""}.</p>}

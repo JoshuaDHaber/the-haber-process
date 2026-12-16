@@ -23,6 +23,7 @@ export default function Preferences({ books }: { books: string[] }) {
   const [gameBook, setGameBook] = usePref("game_book");
   const [onePer, setOnePer] = usePref("one_per_player");
   const [detailed, setDetailed] = usePref("detailed_cards");
+  const [byGame, setByGame] = usePref("token_by_game");
   const [problem, setProblem] = useState("");
   const after = () => { qc.invalidateQueries({ queryKey: ["meta"] }); qc.removeQueries({ queryKey: ["admin"] }); };
   const remove = async () => {
@@ -81,6 +82,15 @@ export default function Preferences({ books }: { books: string[] }) {
           <span>Every number on the cards</span>
         </label>
         <p className="mut">On phones, each pick's card shows every number instead of just the player, pick, win chance and EV.</p>
+      </section>
+
+      <section className="card prefs-card">
+        <h3 className="sub-h">Promos</h3>
+        <label className="admin-toggle">
+          <input type="checkbox" checked={byGame} onChange={(e) => setByGame(e.target.checked)} />
+          <span>Early win by game</span>
+        </label>
+        <p className="mut">Shows both teams in each game together, under the matchup, instead of one list of every team.</p>
       </section>
 
 
