@@ -54,6 +54,8 @@ ESPN = {"requestedSeason": {"displayName": "2026-27"}, "events": [
     _ev("2026-10-01T23:00Z", "BOS", "PHI", 99, 90, season_type=1),           # preseason: left out
     _ev("2026-10-23T00:30Z", "MIA", "BOS", 3, 2, detail="Final/OT"),          # lost on the road, in overtime
     _ev("2026-10-25T00:00Z", "TOR", "BOS", 1, 2, detail="Final/SO"),          # won a shootout
+    {**_ev("2026-10-26T01:00Z", "BOS", "SA", 120, 110), "competitions": [{**_ev("2026-10-26T01:00Z", "BOS", "SA", 120, 110)["competitions"][0],
+                                                                          "type": {"slug": "commissioners-cup"}}]},   # the NBA Cup final: not in the standings
     _ev("2026-10-28T23:30Z", "BOS", "DET", completed=False, state="pre"),    # next: 7:30 PM Eastern on the 28th
     _ev("2026-10-30T23:30Z", "CHI", "BOS", completed=False, state="pre"),
 ]}

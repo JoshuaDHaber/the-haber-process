@@ -100,6 +100,10 @@ def espn_season(js: dict, team: str, game_id_prefix: str = "") -> tuple[list[dic
         if int((e.get("seasonType") or {}).get("type") or 0) not in ESPN_SEASON_TYPES:
             continue
         c = (e.get("competitions") or [{}])[0]
+        # the NBA Cup final is the one Cup game left out of the standings (its quarter- and semifinals count): leave it out
+        # of the record and results too, so they agree with ESPN's standings
+        if (c.get("type") or {}).get("slug") == "commissioners-cup":
+            continue
         side = {t["homeAway"]: t for t in c.get("competitors", [])}
         if "home" not in side or "away" not in side:
             continue
