@@ -241,7 +241,10 @@ def nba_client(monkeypatch):
                      teams={GID: dict(home="DET", away="BOS", gameday="2026-10-20", gametime="19:30", margin=2.0,
                                       p_home=0.56, home_rating=1.0, away_rating=0.5, spread=1.5, total=221.5,
                                       blowout=dict(games=10000, chances=[dict(margin=20, p=0.18, p_home=0.11, p_away=0.07)]),
-                                      lead=dict(mu=1.5, sd=14.0, c=1.5, hl_k=0.1, hl_m=1.1, hl_c=0.5, games=10000, season={"DET": [[12.0, False], [3.0, True]], "BOS": []}))})
+                                      lead=dict(mu=1.5, sd=14.0, c=1.5, hl_k=0.1, hl_m=1.1, hl_c=0.5, games=10000, season={
+                                          "DET": [[12.0, False, 4.0, "NY", "2026-10-01", True], [3.0, True, 8.0, "MIA", "2026-10-03", False]],
+                                          "BOS": [[6.0, True, 11.0, "NY", "2026-10-01", True], [9.0, True, 2.0, "MIA", "2026-10-02", True],
+                                                  [1.0, False, 15.0, "ATL", "2026-10-04", False]]}))})
         run.projections = [NbaProjection(player_id="p1", name="Star Guard", pos="PG", team="DET", opp="BOS", home=True,
                                          kind=k, mu=mu, sd=sd, vol=36.0, eff=mu / 36, spread=1.5, status="", game_id=GID,
                                          gameday="2026-10-20", gametime="19:30", last5=[mu] * 5, wx=1.0, teammate_out="")
@@ -284,8 +287,12 @@ def test_nba_picks_moneylines_and_projections(nba_client):
     tok = home["token"]
     assert (tok["threshold"], tok["games"], tok["up"], tok["up_lost"]) == (10, 2, 1, 1) and tok["p_cash"] > home["prob"] > 0
     assert abs(tok["ev"] - (tok["p_cash"] * (1 + 100 / 130) - 1)) < 1e-9 and away["token"]["p_lead"] < tok["p_lead"]
+    # ...against BOS, which trailed by 10 in two of its three games; DET never trailed by 10 (BOS's opponent record)
+    assert (tok["opp_games"], tok["opp_trailed"], away["token"]["opp_games"], away["token"]["opp_trailed"]) == (3, 2, 2, 0)
+    assert tok["recent"] == [dict(date="2026-10-01", opp="NY", home=True, lead=12.0, opp_lead=4.0, won=False),
+                             dict(date="2026-10-03", opp="MIA", home=False, lead=3.0, opp_lead=8.0, won=True)]
     tok15 = nba_client.get("/api/nba/moneylines", params={"lead_by": 15}).json()[0]["sides"][1]["token"]
-    assert tok15["p_lead"] < tok["p_lead"] and (tok15["up"], tok15["up_lost"]) == (0, 0)
+    assert tok15["p_lead"] < tok["p_lead"] and (tok15["up"], tok15["up_lost"], tok15["opp_trailed"]) == (0, 0, 1)
     assert len(nba_client.get("/api/nba/projections", params={"kind": "reb"}).json()) == 1
     # the date filter: the game's own day keeps it, another day has nothing
     day = over["gameday"]

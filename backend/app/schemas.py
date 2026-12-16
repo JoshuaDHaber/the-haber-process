@@ -525,6 +525,16 @@ class SyncPlan(BaseModel):
     calibration: Optional[dict] = None
 
 
+class LeadGame(BaseModel):
+    """One of a team's recent games, against an early-win lead: both sides' largest leads."""
+    date: str
+    opp: str
+    home: bool
+    lead: float                    # the team's largest lead
+    opp_lead: float                # the opponent's: the most the team trailed by
+    won: bool
+
+
 class LeadToken(BaseModel):
     """An early-win token: the moneyline pays as a winner once the team goes up by `threshold` (nba/lead.py)."""
     threshold: float
@@ -534,6 +544,9 @@ class LeadToken(BaseModel):
     games: int = 0                 # this season: games played (with a largest lead on record)
     up: int = 0                    # of those, how many it went up by threshold
     up_lost: int = 0               # and of those, how many it still lost (the ones the token saves)
+    recent: list[LeadGame] = []    # its last few games (nba/lead.RECENT), oldest first
+    opp_games: int = 0             # the opponent this season: games played
+    opp_trailed: Optional[int] = None   # and how many it trailed by threshold in (None: the run predates it)
 
 
 class MoneylineSide(BaseModel):

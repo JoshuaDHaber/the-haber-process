@@ -1,7 +1,7 @@
 import { IconCalendarOff, IconClock } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useMemo, useState } from "react";
-import { api, type MoneylineGame, type MoneylineSide } from "../api";
+import { api, type LeadGame, type LeadToken, type MoneylineGame, type MoneylineSide } from "../api";
 import { kickoff, matchup, pct, slatePhrase } from "../format";
 import type { League } from "../league";
 import { useLeague } from "../LeagueContext";
@@ -29,11 +29,35 @@ const SPLIT = 0.12;
 
 type Row = { g: MoneylineGame; s: MoneylineSide; opp: string; name: string; ev: number; p_cash: number; p_lead: number };
 
-/** "Up 10 in 6 of 14", "3 lost": a team's season against the token's lead, on two lines like the price and its book. */
-function SeasonRecord({ s }: { s: MoneylineSide }) {
+/** "Up 10 in 6 of 14", "3 lost", "BOS trailed 10 in 9 of 15": a team's season against the token's lead, then its opponent's
+ *  games behind by that much (how often the team across the floor lets a lead like this happen). */
+function SeasonRecord({ s, opp }: { s: MoneylineSide; opp: string }) {
   const t = s.token!;
-  if (!t.games) return <>No games yet</>;
-  return <>Up {t.threshold} in <b>{t.up}</b> of {t.games}{t.up > 0 && <><br />{t.up_lost} of them lost</>}</>;
+  const own = !t.games ? <>No games yet</> : <>Up {t.threshold} in <b>{t.up}</b> of {t.games}{t.up > 0 && <><br />{t.up_lost} of them lost</>}</>;
+  return <>{own}{t.opp_trailed != null && t.opp_games > 0 && <><br />{opp} trailed {t.threshold} in <b>{t.opp_trailed}</b> of {t.opp_games}</>}</>;
+}
+
+const shortDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+
+/** "Dec 10 @ TOR: led by 6, trailed by 14, lost": one recent game, for the marks' tooltips and the screen-reader label. */
+const gameWords = (g: LeadGame) => `${shortDate(g.date)} ${g.home ? "vs" : "@"} ${g.opp}: led by ${g.lead}, trailed by ${g.opp_lead}, ${g.won ? "won" : "lost"}`;
+
+/** A team's last games against the lead, oldest first: did it lead by that much (green Y), did it trail by that much (orange
+ *  Y)? Both can happen in one game. The rows name the team, so "trailed" never reads as the opponent's; each mark's title
+ *  has the game, and the screen-reader label reads the counts and then every game. */
+function LeadForm({ t, team }: { t: LeadToken; team: string }) {
+  const n = t.threshold;
+  if (!t.recent?.length) return <span className="mut">{t.games ? "–" : "No games yet"}</span>;
+  const led = t.recent.filter((g) => g.lead >= n).length, trailed = t.recent.filter((g) => g.opp_lead >= n).length;
+  return (
+    <span className="lead-form" role="img"
+      aria-label={`${team}'s last ${t.recent.length} games, oldest first: led by ${n} in ${led}, trailed by ${n} in ${trailed}. ${t.recent.map(gameWords).join("; ")}.`}>
+      <span className="lf-label" aria-hidden>{team} led {n}</span>
+      <span className="wl" aria-hidden>{t.recent.map((g, i) => <i key={i} className={g.lead >= n ? "w" : undefined} title={gameWords(g)}>{g.lead >= n ? "Y" : "N"}</i>)}</span>
+      <span className="lf-label" aria-hidden>{team} trailed {n}</span>
+      <span className="wl" aria-hidden>{t.recent.map((g, i) => <i key={i} className={g.opp_lead >= n ? "x" : undefined} title={gameWords(g)}>{g.opp_lead >= n ? "Y" : "N"}</i>)}</span>
+    </span>
+  );
 }
 
 /** Every side on the slate priced for an early-win token: the chance it goes up by the lead, the chance the bet cashes (up by
@@ -57,6 +81,9 @@ export default function TokenBoard({ book, marketWeight, gameIds, pills, nextUpd
   const failed = !!q.error && !q.data;
   const empty = !q.isLoading && !failed && !sorted.length;
   const hasRows = sorted.length > 0;
+  // a run stored before the recent games and the opponents' records were kept has neither: the column and its primer line
+  // wait for the next update, which one board note says
+  const hasForm = rows.some((r) => r.s.token!.recent?.length);
   return (
     <div className="board">
       <div className="hot-bar">
@@ -71,6 +98,7 @@ export default function TokenBoard({ book, marketWeight, gameIds, pills, nextUpd
           <li>An early-win token pays a moneyline as a winner once the team goes up by {lead}, whatever happens after. So the bet cashes if the team goes up {lead} <b>or</b> wins.</li>
           <li><b>Up {lead}</b> is the chance the team leads by {lead}+ at some point; <b>Cashes</b> adds the games it wins without ever getting there. Both come from the market spread, fitted on every game's largest lead since {since}.</li>
           <li><b>Token EV</b> <Info term="ev" /> is the bet's return with the token at the price shown. It's highest on underdogs: a favorite that goes up {lead} usually wins anyway, so the token adds little.</li>
+          {hasForm && <li><b>This season</b> adds how often the opponent fell behind by {lead}, and <b>Last 5</b> marks each recent game the team led or trailed by {lead}. They show who's in form, but the spread already prices most of it in: the chances don't move with them.</li>}
           <li><b>Model ≠ market</b> marks a game where the team model and the books disagree by {Math.round(SPLIT * 100)}+ points, usually {news}. Check the news before trusting either.</li>
         </ol>
       </HowToRead>}
@@ -86,10 +114,10 @@ export default function TokenBoard({ book, marketWeight, gameIds, pills, nextUpd
       ) : <>
         <SortBar toggle={toggle} arrow={arrow} options={[["ev", "Token EV"], ["p_cash", "Cashes"], ["p_lead", `Up ${lead}`], ["name", "Team"]]} />
         <div className={`card scroll cards${q.isPlaceholderData ? " refreshing" : ""}`} aria-busy={q.isPlaceholderData}>
-          <table className="t-hot t-hot-teams">
+          <table className={`t-hot t-hot-teams t-token${hasForm ? " has-form" : ""}`}>
             <thead>
               <tr>
-                <th scope="col">Team</th><th scope="col">This season</th><th scope="col">Price</th>
+                <th scope="col">Team</th><th scope="col">This season</th>{hasForm && <th scope="col">Last 5</th>}<th scope="col">Price</th>
                 <th scope="col">Up {lead}</th><th scope="col">Win prob <Info term="winProb" /></th><th scope="col">Cashes</th><th scope="col">Token EV <Info term="ev" /></th>
               </tr>
             </thead>
@@ -109,7 +137,8 @@ export default function TokenBoard({ book, marketWeight, gameIds, pills, nextUpd
                         </div>
                       </div>
                     </td>
-                    <td data-label="This season" className="mut" title="Games this season, how many the team led by this much at some point, and how many of those it still lost"><SeasonRecord s={s} /></td>
+                    <td data-label="This season" className="mut" title={`Games this season, how many the team led by ${lead} at some point, how many of those it still lost, and how many of ${opp}'s games it trailed by ${lead} in`}><SeasonRecord s={s} opp={opp} /></td>
+                    {hasForm && <td data-label="Last 5"><LeadForm t={t} team={s.team} /></td>}
                     <td>{s.odds == null ? <span className="mut">no line</span> : <><b><Tick id={`ml|${g.game_id}|${s.team}|${s.book}`} what="odds" v={s.odds} /></b><br /><span className="mut"><BookName book={s.book!} size={14} /></span></>}</td>
                     <td data-label={`Up ${lead}`}><b>{pct(t.p_lead, 0)}</b><span className="meter" aria-hidden><i style={{ width: `${Math.min(100, t.p_lead * 100)}%` }} /></span></td>
                     <td data-label="Win prob">{pct(s.prob, 0)}</td>
@@ -122,6 +151,7 @@ export default function TokenBoard({ book, marketWeight, gameIds, pills, nextUpd
             </tbody>
           </table>
         </div>
+        {!hasForm && <p className="mut board-note">Each team's last 5 games and how often its opponent trailed by {lead} fill in at the next update{nextUpdate ? `, ${localWhen(nextUpdate)}` : ""}.</p>}
         {unpriced.length > 0 && <p className="mut board-note">Not priced yet: {unpriced.map((g) => g.label).join(", ")}. They join the board once the books post a spread.</p>}
       </>}
     </div>
