@@ -50,6 +50,9 @@ export const NFL_NAMES: Record<string, string> = {
   SEA: "Seattle Seahawks", SF: "San Francisco 49ers", TB: "Tampa Bay Buccaneers", TEN: "Tennessee Titans", WAS: "Washington Commanders",
 };
 
+/** Nicknames the search box also finds an NFL team by. */
+export const NFL_NICKNAMES: Record<string, string> = { SF: "niners", NE: "pats", TB: "bucs", JAX: "jags", PHI: "birds", WAS: "commies", LV: "vegas", LA: "la rams", LAC: "bolts", GB: "pack" };
+
 /** Every team in a league, alphabetical by abbreviation (the favorite-team picker). */
 export const teamsOf = (league: League) => Object.keys(BY_LEAGUE[league]).sort();
 

@@ -51,6 +51,7 @@ describe("player hash", () => {
     expect(hashFor(null, hash)).toBe("#game=2026_08_CAR_GB");
     expect(teamFromHash("#team=kc")).toBe("KC");
     expect(teamFromHash("#team=<script>")).toBeNull();
+    expect(teamFromHash("#team=XYZ")).toBeNull();   // not an NFL team: no drawer, no 404 to retry
   });
 });
 

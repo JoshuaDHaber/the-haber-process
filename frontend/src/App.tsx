@@ -32,7 +32,7 @@ import { filterParams, filtersFromUrl, leaguePath, param, setParams, useDocument
 import NotFound from "./components/NotFound";
 import { useBetSlip } from "./BetSlipContext";
 import { useSelectedPlayer } from "./playerHash";
-import { NFL_NAMES, teamsOf } from "./teams";
+import { NFL_NAMES, NFL_NICKNAMES, teamsOf } from "./teams";
 import { TeamDrawerContext } from "./components/TeamLink";
 import LiveIntro, { type LiveFacts } from "./components/LiveIntro";
 import { useDebounced } from "./useDebounced";
@@ -226,6 +226,7 @@ function PublicApp() {
   // when the next scheduled sync runs, for empty boards to say when to check back
   const nextUpdate = m.auto_sync?.enabled ? m.auto_sync.next_at : null;
   const facts: LiveFacts = { runAt: m.run?.created_at, odds: m.odds, books: m.books, autoSync: m.auto_sync };
+  const searchTeams = teamsOf("nfl").map((t) => ({ team: t, name: NFL_NAMES[t], keywords: NFL_NICKNAMES[t], go: () => selectTeam(t) }));
   const promoPills = (
     <div className="seg small" role="group" aria-label="Promotion">
       {PROMOS.map(([k, label]) => <button key={k} className={promo === k ? "on" : ""} aria-pressed={promo === k} onClick={() => setPromo(k)}>{label}</button>)}
@@ -317,13 +318,12 @@ function PublicApp() {
       )}
       {!selected && openTeam && (
         <Suspense fallback={null}>
-          <TeamDrawer team={openTeam} book={drawerBook} onSelect={(id, kind) => select({ id, kind })} onClose={closePlayer}
+          <TeamDrawer team={openTeam} book={drawerBook} openGameId={openedGame?.game_id ?? null} onSelect={(id, kind) => select({ id, kind })} onClose={closePlayer}
             onGame={(id) => { leaveDrawer(); openGame(id); }} />
         </Suspense>
       )}
-      <CommandSearch league="nfl" games={m.games} onGame={openGame} onPlayer={(id, kind) => select({ id, kind })}
+      <CommandSearch league="nfl" games={m.games} teams={searchTeams} onGame={openGame} onPlayer={(id, kind) => select({ id, kind })}
         pages={[...searchPages(groups, (t) => SUB_LABEL[t] ?? TITLE[t], goTab, [["bets", "My bets"], ["account", "Preferences"]]),
-          ...teamsOf("nfl").map((t) => ({ key: `team-${t}`, label: `${NFL_NAMES[t]} (${t})`, group: "Teams", go: () => selectTeam(t) })),
           { key: "league-nba", label: "NBA", group: "Switch league", go: () => setLeague("nba") },
           { key: "league-nhl", label: "NHL", group: "Switch league", go: () => setLeague("nhl") }]} />
       <BetSlip />

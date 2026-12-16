@@ -23,6 +23,8 @@ interface Props {
   onSelect: (id: string, kind: Kind) => void;
   /** Open the next game's page (it's on this week's slate). */
   onGame: (gameId: string) => void;
+  /** The game page open under the drawer, if any: its own link isn't offered there. */
+  openGameId: string | null;
   onClose: () => void;
 }
 
@@ -50,7 +52,7 @@ const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.le
 /** A team's drawer (NFL): its record straight up, against the spread and over/under, its next game with the moneyline, how its
  *  last games went (margins, then the scores with the closing lines), and, when it's on this week's slate, its key injuries,
  *  how its defense grades by depth slot, and who gets the ball. */
-export default function TeamDrawer({ team, book, onSelect, onGame, onClose }: Props) {
+export default function TeamDrawer({ team, book, onSelect, onGame, openGameId, onClose }: Props) {
   const q = useQuery({ queryKey: ["team", team, book], queryFn: () => api.team(team, book),
     // a new book keeps this team's numbers up while the price reloads; a new team starts clean
     placeholderData: (prev) => (prev?.team === team ? prev : undefined) });
@@ -62,7 +64,7 @@ export default function TeamDrawer({ team, book, onSelect, onGame, onClose }: Pr
       {q.isError && !d && <LoadError what="this team" retry={q.refetch} />}
       {d && (
         <div className={q.isPlaceholderData ? "refreshing" : undefined} aria-busy={q.isPlaceholderData}>
-          <div className="player-head team-head">
+          <div className="player-head">
             <span className="team-avatar"><TeamLogo team={d.team} league="nfl" size={64} /></span>
             <div>
               <h2>{d.name}</h2>
@@ -70,7 +72,7 @@ export default function TeamDrawer({ team, book, onSelect, onGame, onClose }: Pr
             </div>
           </div>
           <Facts d={d} />
-          <NextGame d={d} book={book} stale={slip.staleSince} onGame={onGame} />
+          <NextGame d={d} book={book} stale={slip.staleSince} onGame={onGame} here={d.next?.game_id === openGameId} />
           {d.next && !d.next.on_slate && (
             <p className="mut board-note">{d.team} isn't on this week's slate, so its price, key injuries, defense grades and usage fill in with
               week {d.next.week}'s update.</p>
@@ -98,7 +100,7 @@ function Facts({ d }: { d: TeamDetail }) {
   const rec = d.record;
   return (
     <div className="facts td-facts">
-      <div><span className="mut">Record</span><b>{rec?.overall ?? "0-0"}</b>{rec?.home && <small className="mut">{rec.home} home · {rec.road} road</small>}</div>
+      <div><span className="mut">Record</span><b>{rec?.overall ?? "–"}</b>{rec?.home && <small className="mut">{rec.home} home · {rec.road} road</small>}</div>
       <div><span className="mut">Against the spread</span><b>{d.ats ?? "–"}</b></div>
       <div><span className="mut">Over / under</span><b>{d.ou ?? "–"}</b></div>
       <div><span className="mut">Points per game</span><b>{pf != null ? pf.toFixed(1) : "–"}</b>{pa != null && <small className="mut">{pa.toFixed(1)} allowed</small>}</div>
@@ -107,7 +109,7 @@ function Facts({ d }: { d: TeamDetail }) {
 }
 
 /** The next game: when and where, the lines, and (on the slate) the win chance and best moneyline to slip, and its page. */
-function NextGame({ d, book, stale, onGame }: { d: TeamDetail; book: string; stale: string | null; onGame: (id: string) => void }) {
+function NextGame({ d, book, stale, onGame, here }: { d: TeamDetail; book: string; stale: string | null; onGame: (id: string) => void; here: boolean }) {
   const n = d.next;
   if (!n) return <div className="verdict none mut">No regular-season games left for {d.team} this season.</div>;
   const s = n.moneyline;
@@ -133,12 +135,12 @@ function NextGame({ d, book, stale, onGame }: { d: TeamDetail; book: string; sta
             : <span className="mut">No moneyline posted{at} yet</span>}
           {lines && <span className="mut">{lines}</span>}
         </div>
-      ) : lines ? <div className="v-stats"><span className="mut">{lines}</span></div> : null}
+      ) : (n.on_slate || lines) ? <div className="v-stats">{n.on_slate && <span className="mut">No moneyline posted{at} yet</span>}{lines && <span className="mut">{lines}</span>}</div> : null}
       {stale && s?.odds != null && <p className="v-stale">This price is from {timeAgo(stale)}. Check it at the book before betting.</p>}
-      {(pick || n.on_slate) && (
+      {(pick || (n.on_slate && !here)) && (
         <div className="td-acts">
           {pick && <span className="td-add"><MoneylineAdd pick={pick} /><span className="mut">{d.team} moneyline</span></span>}
-          {n.on_slate && <button type="button" className="link strong" onClick={() => onGame(n.game_id)}>Open the game page →</button>}
+          {n.on_slate && !here && <button type="button" className="link strong" onClick={() => onGame(n.game_id)}>Open the game page →</button>}
         </div>
       )}
     </section>
@@ -281,7 +283,8 @@ function Defense({ spots, team }: { spots: SoftSpot[]; team: string }) {
       <li key={`${s.key}-${s.kind}`} title={`${matchupText(s.kind, s.key.replace(/\d+$/, ""), team, s.rank, s.n, s.factor, s.key)} Context, not an edge: the projections already use this defense.`}>
         <span className={`row-meta mgrade td-grade${tone}`}>{s.grade}</span>
         <span><b>{s.key}</b> {KIND_LABEL[s.kind].toLowerCase()}</span>
-        <span className="mut td-off">{off >= 0 ? "+" : "−"}{Math.abs(off)}% vs usual{s.allowed != null && ` · ${s.allowed.toFixed(1)} a game`}</span>
+        <span className="mut td-off">{off >= 0 ? "+" : "−"}{Math.abs(off)}% vs usual{s.allowed != null && ` · ${s.allowed.toFixed(1)} a game`}
+          <span className="sr-only">. {matchupText(s.kind, s.key.replace(/\d+$/, ""), team, s.rank, s.n, s.factor, s.key)}</span></span>
       </li>
     );
   };
