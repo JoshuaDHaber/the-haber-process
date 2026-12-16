@@ -11,6 +11,8 @@ import LiveIntro, { type LiveFacts } from "./components/LiveIntro";
 import { routeClick } from "./components/NavLink";
 import { useBetSlip } from "./BetSlipContext";
 import { type DrawerPick, useSelectedPlayer } from "./playerHash";
+import { TeamDrawerContext } from "./components/TeamLink";
+import { teamSearch } from "./teams";
 import HotBoard, { hotTiles, useHotBoard } from "./components/HotBoard";
 import HowToRead from "./components/HowToRead";
 import PageHead from "./components/PageHead";
@@ -47,6 +49,7 @@ import CommandSearch, { searchPages } from "./components/CommandSearch";
 import { useLeague } from "./LeagueContext";
 
 const PlayerDrawer = lazy(() => importOrReload(() => import("./components/PlayerDrawer")));
+const TeamDrawer = lazy(() => importOrReload(() => import("./components/TeamDrawer")));
 const AdminPage = lazy(() => importOrReload(() => import("./components/AdminPage")));
 
 type Tab = "games" | "picks" | "hot" | "parlays" | "promos" | "injuries" | "spots" | "market" | "projections" | "compare" | "check" | "admin" | "about" | "account" | "bets";
@@ -124,7 +127,7 @@ export default function NbaApp({ league = "nba" }: { league?: "nba" | "nhl" }) {
     lastBoardBook.current = boardBook;
     if (was !== boardBook) setFilters((f) => (f.book === was ? { ...f, book: boardBook } : f));
   }, [boardBook]);
-  const { selected, open: openPlayer, close: closePlayer, remember: rememberKind } = useSelectedPlayer();
+  const { selected, team: openTeam, open: openPlayer, openTeam: selectTeam, close: closePlayer, leave: leaveDrawer, remember: rememberKind } = useSelectedPlayer();
   // the game page's sportsbook: a preference, remembered in this browser and the account (prefs.ts)
   const [gameBook, setGameBook] = usePref("game_book");
   const user = useAuth()?.user;
@@ -238,6 +241,7 @@ export default function NbaApp({ league = "nba" }: { league?: "nba" | "nhl" }) {
   const seasonLabel = m.run ? `${m.run.season - 1}-${String(m.run.season).slice(2)}` : "";
 
   return (
+    <TeamDrawerContext.Provider value={selectTeam}>
     <div className="wrap">
       <TopBar tabs={groups.map((g): [string, string] => [g.key, g.label])} home="games" tab={knownPath ? group?.key ?? tab : undefined} onTab={onGroup} href={groupHref} />
       <main id="main" tabIndex={-1}>
@@ -325,11 +329,18 @@ export default function NbaApp({ league = "nba" }: { league?: "nba" | "nhl" }) {
             onKindChange={rememberKind} onClose={closePlayer} />
         </Suspense>
       )}
-      <CommandSearch league={league} games={m.games} onGame={openGame} onPlayer={(id, kind) => openPlayer({ id, kind })}
+      {!selected && openTeam && (
+        <Suspense fallback={null}>
+          <TeamDrawer team={openTeam} book={drawerBook} openGameId={openedGame?.game_id ?? null} onSelect={(id, kind) => openPlayer({ id, kind })}
+            onClose={closePlayer} onGame={(id) => { leaveDrawer(); openGame(id); }} />
+        </Suspense>
+      )}
+      <CommandSearch league={league} games={m.games} teams={teamSearch(league, selectTeam)} onGame={openGame} onPlayer={(id, kind) => openPlayer({ id, kind })}
         pages={[...searchPages(groups, (t) => SUB_LABEL[t] ?? TITLE[t], goTab, [["bets", "My bets"], ["account", "Preferences"]]),
           ...(["nfl", "nba", "nhl"] as const).filter((l) => l !== league).map((l) => ({ key: `league-${l}`, label: l.toUpperCase(), group: "Switch league", go: () => setLeague(l) }))]} />
       <BetSlip />
     </div>
+    </TeamDrawerContext.Provider>
   );
 }
 

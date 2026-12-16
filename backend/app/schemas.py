@@ -1043,8 +1043,8 @@ class NhlSlate(NbaSlate):
 
 
 class TeamGameOut(BaseModel):
-    """One finished game in a team's season (app/teams.season_games)."""
-    week: int
+    """One finished game in a team's season (app/teams.season_games; NBA and NHL: teams.espn_season, with no lines)."""
+    week: Optional[int] = None       # NFL
     date: str
     opp: str
     home: bool
@@ -1054,11 +1054,12 @@ class TeamGameOut(BaseModel):
     total: Optional[float] = None
     ats: Optional[str] = None        # W / L / P against the spread; None without a line
     ou: Optional[str] = None         # O / U / P against the total
+    ot: Optional[str] = None         # NBA/NHL: "OT", "2OT", "SO" when decided after regulation
 
 
 class TeamNextGame(BaseModel):
-    game_id: str
-    week: int
+    game_id: str                     # the app's id for it (opens its game page when on_slate)
+    week: Optional[int] = None       # NFL
     gameday: str
     gametime: str
     opp: str
@@ -1074,7 +1075,9 @@ class TeamDetail(BaseModel):
     with the moneyline, and (when it's on this week's slate) its defense's grades and its players' usage."""
     team: str
     name: str
+    league: Literal["nfl", "nba", "nhl"] = "nfl"
     season: int
+    season_label: Optional[str] = None    # "2026-27" (NBA, NHL); the NFL's is its year
     record: Optional[TeamRecord] = None   # ESPN's (home/road splits); from the scores when ESPN is down
     ats: Optional[str] = None
     ou: Optional[str] = None

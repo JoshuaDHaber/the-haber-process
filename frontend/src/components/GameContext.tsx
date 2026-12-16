@@ -101,7 +101,7 @@ export default function GameContext({ gameId, league, onSelect, ml, picks, weath
         <div className="card ctx-team">
           <header className="ctx-h ctx-both">
             {teams.map((t) => (
-              <span key={t.team} className="ctx-side"><TeamLogo team={t.team} league={league} size={28} /><b>{t.team}</b>
+              <span key={t.team} className="ctx-side"><TeamLogo team={t.team} league={league} size={28} /><b><TeamLink team={t.team} /></b>
                 {t.implied != null && <span className="ctx-pts"><b>{t.implied.toFixed(1)}</b> <span className="mut">implied</span></span>}</span>
             ))}
           </header>

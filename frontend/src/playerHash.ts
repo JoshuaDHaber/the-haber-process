@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Kind } from "./api";
 import { KIND_LABEL } from "./format";
-import { NFL_NAMES } from "./teams";
+import { getLeague } from "./league";
+import { TEAM_NAMES } from "./teams";
 import { withTransition } from "./viewTransition";
 
 // The open player drawer lives in the hash next to any #game: #game=<id>&player=<id>&kind=rec, plus the play that was clicked
@@ -28,7 +29,7 @@ export function selectedFromHash(hash = window.location.hash): Selected | null {
 export function teamFromHash(hash = window.location.hash): string | null {
   const h = new URLSearchParams(hash.slice(1));
   const t = h.get("team")?.toUpperCase();
-  return !h.get("player") && t && t in NFL_NAMES ? t : null;
+  return !h.get("player") && t && t in TEAM_NAMES[getLeague()] ? t : null;   // the league on screen's teams only
 }
 
 /** The hash with the drawer's keys swapped for `s` or `team` (or dropped), keeping #game and anything else. */

@@ -32,7 +32,7 @@ import { filterParams, filtersFromUrl, leaguePath, param, setParams, useDocument
 import NotFound from "./components/NotFound";
 import { useBetSlip } from "./BetSlipContext";
 import { useSelectedPlayer } from "./playerHash";
-import { NFL_NAMES, NFL_NICKNAMES, teamsOf } from "./teams";
+import { teamSearch } from "./teams";
 import { TeamDrawerContext } from "./components/TeamLink";
 import LiveIntro, { type LiveFacts } from "./components/LiveIntro";
 import { useDebounced } from "./useDebounced";
@@ -226,7 +226,7 @@ function PublicApp() {
   // when the next scheduled sync runs, for empty boards to say when to check back
   const nextUpdate = m.auto_sync?.enabled ? m.auto_sync.next_at : null;
   const facts: LiveFacts = { runAt: m.run?.created_at, odds: m.odds, books: m.books, autoSync: m.auto_sync };
-  const searchTeams = teamsOf("nfl").map((t) => ({ team: t, name: NFL_NAMES[t], keywords: NFL_NICKNAMES[t], go: () => selectTeam(t) }));
+  const searchTeams = teamSearch("nfl", selectTeam);
   const promoPills = (
     <div className="seg small" role="group" aria-label="Promotion">
       {PROMOS.map(([k, label]) => <button key={k} className={promo === k ? "on" : ""} aria-pressed={promo === k} onClick={() => setPromo(k)}>{label}</button>)}

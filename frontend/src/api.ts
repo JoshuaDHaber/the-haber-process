@@ -184,12 +184,14 @@ export interface ShareRow { player_id: string; name: string; pos: string; team: 
   tgt_l5: number; tgt_prior: number | null; tgt_trend: number; car_l5: number; car_prior: number | null; car_trend: number;
   rz_share: number | null; rz: number; rz_team: number; p_td: number | null; exp_td: number | null; p_td2: number | null }
 /** One finished game in a team's season. spread: its closing line, positive = favored; ats W/L/P, ou O/U/P (null without a line). */
-export interface TeamGame { week: number; date: string; opp: string; home: boolean; pf: number; pa: number; spread: number | null; total: number | null;
-  ats: "W" | "L" | "P" | null; ou: "O" | "U" | "P" | null }
-export interface TeamNextGame { game_id: string; week: number; gameday: string; gametime: string; opp: string; home: boolean;
+export interface TeamGame { week: number | null; date: string; opp: string; home: boolean; pf: number; pa: number; spread: number | null; total: number | null;
+  ats: "W" | "L" | "P" | null; ou: "O" | "U" | "P" | null;
+  /** NBA/NHL: "OT", "2OT", "SO" when it went past regulation */
+  ot?: string | null }
+export interface TeamNextGame { game_id: string; week: number | null; gameday: string; gametime: string; opp: string; home: boolean;
   spread: number | null; total: number | null; on_slate: boolean; moneyline: MoneylineSide | null }
-/** The team drawer (/api/teams/{team}, NFL). defense and usage only for a team on this week's slate. */
-export interface TeamDetail { team: string; name: string; season: number; record: TeamRecord | null; ats: string | null; ou: string | null;
+/** The team drawer (/api/{league}/teams/{team}). defense and usage only for a team on the slate; NBA/NHL games have no lines. */
+export interface TeamDetail { team: string; name: string; league: League; season: number; season_label: string | null; record: TeamRecord | null; ats: string | null; ou: string | null;
   streak: string | null; bye_week: number | null; games: TeamGame[]; next: TeamNextGame | null; defense: SoftSpot[]; usage: TeamContext | null }
 export interface TeamContext { team: string; implied: number | null; opp_implied: number | null; spread: number | null; total: number | null; script: string[]; players: ShareRow[] }
 export interface GameContext { game_id: string; teams: TeamContext[] }
@@ -374,8 +376,8 @@ export const api = {
   /** The league on screen's market: moves since the first fetch, steam, and quotes far from the consensus. */
   market: () => get<MarketBoard>(lg("market")),
   gameContext: (gameId: string) => get<GameContext>(lg(`games/${gameId}/context`)),
-  /** An NFL team's season, records, next game and (on the slate) its defense's grades and usage: the team drawer. */
-  team: (team: string, book: string) => get<TeamDetail>(`teams/${team}`, { book: bookParam(book) }),
+  /** The league on screen's team: its season, records, next game and (on the slate) its defense's grades and usage. */
+  team: (team: string, book: string) => get<TeamDetail>(lg(`teams/${team}`), { book: bookParam(book) }),
   /** By the market's league, like history: the drawer can show either league's player. */
   baseRates: (league: League) => get<BaseRates>(`${apiPrefix(league)}base-rates`),
   history: (id: string, kind: Kind) => get<HistoryPoint[]>(`${apiPrefix(kindLeague(kind))}players/${id}/history`, { kind }),

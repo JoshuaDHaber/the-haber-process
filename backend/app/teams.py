@@ -83,3 +83,66 @@ def bye_week(sched: pd.DataFrame, season: int, team: str) -> Optional[int]:
         return None
     free = [w for w in range(1, int(s.week.max()) + 1) if w not in played]
     return free[0] if free else None
+
+
+# ---------- NBA and NHL: from ESPN's team schedule ----------
+ESPN_SEASON_TYPES = {2, 3}   # regular season and playoffs
+
+
+def espn_season(js: dict, team: str, game_id_prefix: str = "") -> tuple[list[dict], Optional[dict], Optional[str]]:
+    """(finished games oldest first, the next game, the season's label "2026-27") from ESPN's /teams/{team}/schedule.
+    A game: date (Eastern), opp, home, pf, pa, ot ("OT", "2OT", "SO": decided after regulation, else None); no lines
+    (ESPN's schedule has none for past games). The next game carries the app's game id for it (the scoreboard's rule:
+    {season}_{YYYYMMDD}_{away}_{home}, Eastern date, with the league's prefix)."""
+    from .nba.espn import _et   # Eastern time from ESPN's UTC stamps
+    games, nxt = [], None
+    for e in sorted(js.get("events", []), key=lambda e: e.get("date", "")):
+        if int((e.get("seasonType") or {}).get("type") or 0) not in ESPN_SEASON_TYPES:
+            continue
+        c = (e.get("competitions") or [{}])[0]
+        side = {t["homeAway"]: t for t in c.get("competitors", [])}
+        if "home" not in side or "away" not in side:
+            continue
+        home = side["home"]["team"]["abbreviation"] == team
+        me, them = (side["home"], side["away"]) if home else (side["away"], side["home"])
+        at = _et(e["date"])
+        status = (c.get("status") or {}).get("type") or {}
+        if status.get("completed"):
+            score = lambda t: float((t.get("score") or {}).get("value") or 0)
+            detail = str(status.get("detail") or status.get("shortDetail") or "")
+            ot = detail.split("/", 1)[1].strip() if "/" in detail else None
+            games.append(dict(week=None, date=at.strftime("%Y-%m-%d"), opp=them["team"]["abbreviation"], home=home,
+                              pf=score(me), pa=score(them), spread=None, total=None, ats=None, ou=None, ot=ot or None))
+        elif nxt is None and status.get("state", "pre") == "pre":
+            season = int((e.get("season") or {}).get("year") or at.year)
+            away_t, home_t = side["away"]["team"]["abbreviation"], side["home"]["team"]["abbreviation"]
+            nxt = dict(game_id=f"{game_id_prefix}{season}_{at:%Y%m%d}_{away_t}_{home_t}", week=None, gameday=at.strftime("%Y-%m-%d"),
+                       gametime=at.strftime("%H:%M"), opp=them["team"]["abbreviation"], home=home, spread=None, total=None)
+    label = ((js.get("requestedSeason") or js.get("season") or {}).get("displayName"))
+    return games, nxt, label
+
+
+def hockey_record(games: list[dict]) -> str:
+    """"19-13-1": wins, regulation losses, and losses after regulation (overtime or a shootout), as the NHL counts them."""
+    w = sum(g["pf"] > g["pa"] for g in games)
+    otl = sum(g["pf"] < g["pa"] and bool(g.get("ot")) for g in games)
+    return f"{w}-{len(games) - w - otl}-{otl}"
+
+
+def split_record(games: list[dict], hockey: bool = False) -> dict:
+    """{overall, home, road} from the scores (the standings' shape), for when ESPN's standings are missing a team."""
+    rec = hockey_record if hockey else record
+    return dict(overall=rec(games), home=rec([g for g in games if g["home"]]), road=rec([g for g in games if not g["home"]]))
+
+
+def slate_next(nxt: Optional[dict], slate: list[dict]) -> Optional[dict]:
+    """The next game with the run's view of it when it's on the slate (its kickoff, the team's spread from the home
+    margin, and the total)."""
+    if not nxt:
+        return None
+    g = next((g for g in slate if g["game_id"] == nxt["game_id"]), None)
+    if not g:
+        return dict(nxt, on_slate=False)
+    line = _num(g.get("spread_line"))
+    return dict(nxt, on_slate=True, gameday=g["gameday"], gametime=g["gametime"], total=_num(g.get("total")),
+                spread=None if line is None else (line if nxt["home"] else -line))

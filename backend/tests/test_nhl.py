@@ -170,3 +170,16 @@ def test_nhl_game_script_reads_the_moneyline_the_card_shows(nhl_client):
     assert (teams["NYR"]["implied"] > teams["BOS"]["implied"]) == (p_home > 0.5)
     assert round(teams["NYR"]["implied"] + teams["BOS"]["implied"], 2) == 6.5
     assert teams["NYR"]["script"]   # the moneyline's read, which never showed while the run had no moneyline
+
+
+def test_nhl_team_drawer_counts_overtime_losses(nhl_client, monkeypatch):
+    from tests.test_nba import _schedule
+    monkeypatch.setattr(espn, "teams", lambda: [dict(id="1", abbr="BOS", name="Boston Bruins")])
+    monkeypatch.setattr(espn, "get_json", lambda url, max_age_hours=6: _schedule(
+        "BOS", "NYR", False, [("2026-12-01T00:00Z", 2, 3, "Final/SO"), ("2026-12-03T00:00Z", 4, 1, "Final")], "2026-12-13T00:00Z"))
+    monkeypatch.setattr(nhl_routes.standings, "records", lambda *a, **k: {})
+    d = nhl_client.get("/api/nhl/teams/BOS").json()
+    assert d["league"] == "nhl" and d["record"]["overall"] == "1-0-1" and d["streak"] == "W1"
+    n = d["next"]
+    assert n["game_id"] == GID and n["on_slate"] and n["total"] == 6.5 and n["spread"] is None
+    assert n["moneyline"]["team"] == "BOS"

@@ -50,8 +50,36 @@ export const NFL_NAMES: Record<string, string> = {
   SEA: "Seattle Seahawks", SF: "San Francisco 49ers", TB: "Tampa Bay Buccaneers", TEN: "Tennessee Titans", WAS: "Washington Commanders",
 };
 
-/** Nicknames the search box also finds an NFL team by. */
-export const NFL_NICKNAMES: Record<string, string> = { SF: "niners", NE: "pats", TB: "bucs", JAX: "jags", PHI: "birds", WAS: "commies", LV: "vegas", LA: "la rams", LAC: "bolts", GB: "pack" };
+/** NBA and NHL teams' full names, by the ESPN abbreviations their APIs use (the backends' TEAM_NAMES). */
+const NBA_NAMES: Record<string, string> = {
+  ATL: "Atlanta Hawks", BKN: "Brooklyn Nets", BOS: "Boston Celtics", CHA: "Charlotte Hornets", CHI: "Chicago Bulls", CLE: "Cleveland Cavaliers",
+  DAL: "Dallas Mavericks", DEN: "Denver Nuggets", DET: "Detroit Pistons", GS: "Golden State Warriors", HOU: "Houston Rockets", IND: "Indiana Pacers",
+  LAC: "Los Angeles Clippers", LAL: "Los Angeles Lakers", MEM: "Memphis Grizzlies", MIA: "Miami Heat", MIL: "Milwaukee Bucks",
+  MIN: "Minnesota Timberwolves", NO: "New Orleans Pelicans", NY: "New York Knicks", OKC: "Oklahoma City Thunder", ORL: "Orlando Magic",
+  PHI: "Philadelphia 76ers", PHX: "Phoenix Suns", POR: "Portland Trail Blazers", SA: "San Antonio Spurs", SAC: "Sacramento Kings",
+  TOR: "Toronto Raptors", UTAH: "Utah Jazz", WSH: "Washington Wizards",
+};
+const NHL_NAMES: Record<string, string> = {
+  ANA: "Anaheim Ducks", BOS: "Boston Bruins", BUF: "Buffalo Sabres", CAR: "Carolina Hurricanes", CBJ: "Columbus Blue Jackets", CGY: "Calgary Flames",
+  CHI: "Chicago Blackhawks", COL: "Colorado Avalanche", DAL: "Dallas Stars", DET: "Detroit Red Wings", EDM: "Edmonton Oilers", FLA: "Florida Panthers",
+  LA: "Los Angeles Kings", MIN: "Minnesota Wild", MTL: "Montréal Canadiens", NJ: "New Jersey Devils", NSH: "Nashville Predators",
+  NYI: "New York Islanders", NYR: "New York Rangers", OTT: "Ottawa Senators", PHI: "Philadelphia Flyers", PIT: "Pittsburgh Penguins",
+  SEA: "Seattle Kraken", SJ: "San Jose Sharks", STL: "St Louis Blues", TB: "Tampa Bay Lightning", TOR: "Toronto Maple Leafs", UTAH: "Utah Mammoth",
+  VAN: "Vancouver Canucks", VGK: "Vegas Golden Knights", WPG: "Winnipeg Jets", WSH: "Washington Capitals",
+};
+/** Every league's teams by name: the team drawer's links and the search box's Teams group. */
+export const TEAM_NAMES: Record<League, Record<string, string>> = { nfl: NFL_NAMES, nba: NBA_NAMES, nhl: NHL_NAMES };
+
+/** Nicknames the search box also finds a team by. */
+export const TEAM_NICKNAMES: Record<League, Record<string, string>> = {
+  nfl: { SF: "niners", NE: "pats", TB: "bucs", JAX: "jags", PHI: "birds", WAS: "commies", LV: "vegas", LA: "la rams", LAC: "bolts", GB: "pack" },
+  nba: { GS: "dubs", PHI: "sixers", MIN: "wolves", POR: "blazers", CLE: "cavs", DAL: "mavs", SA: "spurs", OKC: "okc", NO: "pels", LAL: "la lakers", LAC: "la clippers" },
+  nhl: { TB: "bolts", VGK: "knights vegas", CBJ: "jackets", MTL: "habs montreal", TOR: "leafs", NJ: "devils", CAR: "canes", COL: "avs", PIT: "pens", STL: "st. louis" },
+};
+
+/** The search box's Teams group for a league: each team by name, abbreviation and nicknames, opening its drawer. */
+export const teamSearch = (league: League, open: (team: string) => void) =>
+  Object.entries(TEAM_NAMES[league]).map(([team, name]) => ({ team, name, keywords: TEAM_NICKNAMES[league][team], go: () => open(team) }));
 
 /** Every team in a league, alphabetical by abbreviation (the favorite-team picker). */
 export const teamsOf = (league: League) => Object.keys(BY_LEAGUE[league]).sort();

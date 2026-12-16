@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { TOOLTIP_STYLE } from "../chartTooltip";
 import { useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell as BarCell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, type Kind, type MoneylineGame, type SoftSpot, type TeamDetail, type TeamGame } from "../api";
@@ -10,6 +11,7 @@ import { LoadError } from "./EmptyState";
 import { ShareTable } from "./GameContext";
 import { keyInjuries, keyWho } from "./Injuries";
 import { matchupText } from "./MatchupGrade";
+import { spotWho } from "./SoftSpots";
 import { MoneylineAdd } from "./Moneylines";
 import Sheet from "./Sheet";
 import Skeleton from "./Skeleton";
@@ -21,7 +23,7 @@ interface Props {
   /** The page's sportsbook ("all": the best price anywhere), for the next game's moneyline. */
   book: string;
   onSelect: (id: string, kind: Kind) => void;
-  /** Open the next game's page (it's on this week's slate). */
+  /** Open the next game's page (it's on the slate). */
   onGame: (gameId: string) => void;
   /** The game page open under the drawer, if any: its own link isn't offered there. */
   openGameId: string | null;
@@ -48,10 +50,22 @@ const streakText = (s: string | null) => {
   return n > 1 ? `${word} ${n} straight` : `${word} last game`;
 };
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+/** "12-5" (a tie: "12-5-1"), or hockey's "12-5-2": wins, regulation losses, and losses after regulation. */
+export function recordOf(games: TeamGame[], hockey: boolean) {
+  const w = games.filter((g) => g.pf > g.pa).length, l = games.filter((g) => g.pf < g.pa).length;
+  if (hockey) { const otl = games.filter((g) => g.pf < g.pa && g.ot).length; return `${w}-${l - otl}-${otl}`; }
+  const t = games.length - w - l;
+  return `${w}-${l}${t ? `-${t}` : ""}`;
+}
+const shortDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+/** A game's label on the chart: the NFL's week ("W14"), else its date ("12/14"). */
+const tickOf = (g: TeamGame) => (g.week != null ? `W${g.week}` : `${Number(g.date.slice(5, 7))}/${Number(g.date.slice(8))}`);
+const whenOf = (g: TeamGame) => (g.week != null ? `Week ${g.week}` : shortDate(g.date));
+const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
 
-/** A team's drawer (NFL): its record straight up, against the spread and over/under, its next game with the moneyline, how its
- *  last games went (margins, then the scores with the closing lines), and, when it's on this week's slate, its key injuries,
- *  how its defense grades by depth slot, and who gets the ball. */
+/** A team's drawer: its record (NFL: also against the spread and over/under), its next game with the moneyline, how its last
+ *  games went (margins, then the scores, the NFL's with the closing lines), and, when it's on the slate, its key injuries,
+ *  how its defense grades by depth slot (NBA/NHL: by position), and who gets the ball (NBA/NHL: the game script read). */
 export default function TeamDrawer({ team, book, onSelect, onGame, openGameId, onClose }: Props) {
   const q = useQuery({ queryKey: ["team", team, book], queryFn: () => api.team(team, book),
     // a new book keeps this team's numbers up while the price reloads; a new team starts clean
@@ -65,23 +79,30 @@ export default function TeamDrawer({ team, book, onSelect, onGame, openGameId, o
       {d && (
         <div className={q.isPlaceholderData ? "refreshing" : undefined} aria-busy={q.isPlaceholderData}>
           <div className="player-head">
-            <span className="team-avatar"><TeamLogo team={d.team} league="nfl" size={64} /></span>
+            <span className="team-avatar"><TeamLogo team={d.team} league={d.league} size={64} /></span>
             <div>
               <h2>{d.name}</h2>
-              <div className="mut">{d.team} · {d.season} season{streakText(d.streak) && ` · ${streakText(d.streak)}`}{d.bye_week != null && ` · bye week ${d.bye_week}`}</div>
+              <div className="mut">{d.team} · {d.season_label ?? d.season} season{streakText(d.streak) && ` · ${streakText(d.streak)}`}{d.bye_week != null && ` · bye week ${d.bye_week}`}</div>
             </div>
           </div>
           <Facts d={d} />
           <NextGame d={d} book={book} stale={slip.staleSince} onGame={onGame} here={d.next?.game_id === openGameId} />
           {d.next && !d.next.on_slate && (
-            <p className="mut board-note">{d.team} isn't on this week's slate, so its price, key injuries, defense grades and usage fill in with
-              week {d.next.week}'s update.</p>
+            <p className="mut board-note">{d.next.week != null
+              ? <>{d.team} isn't on this week's slate, so its price, key injuries, defense grades and usage fill in with week {d.next.week}'s update.</>
+              : <>{d.team}'s next game isn't on the slate yet, so its price, key injuries and defense grades fill in once it is, a day or two before.</>}</p>
           )}
           <Form d={d} />
-          <Results games={d.games} team={d.team} />
+          <Results d={d} />
           {d.next?.on_slate && <Injuries team={d.team} onSelect={onSelect} />}
-          {d.defense.length > 0 && <Defense spots={d.defense} team={d.team} />}
-          {d.usage && (
+          {d.defense.length > 0 && <Defense spots={d.defense} team={d.team} nfl={d.league === "nfl"} />}
+          {d.usage && d.league !== "nfl" && d.usage.script.length > 0 && (
+            <section className="td-sec" aria-labelledby="td-usage-h">
+              <h3 id="td-usage-h" className="sub-h">Game script <small className="mut">· from the {d.league === "nhl" ? "moneyline" : "spread"} and total</small></h3>
+              <ul className="ctx-script">{d.usage.script.map((s) => <li key={s}>{s}</li>)}</ul>
+            </section>
+          )}
+          {d.usage && d.league === "nfl" && (
             <section className="td-sec" aria-labelledby="td-usage-h">
               <h3 id="td-usage-h" className="sub-h">Who gets the ball <small className="mut">· share of targets and carries, last 5 games</small></h3>
               {d.usage.script.length > 0 && <ul className="ctx-script">{d.usage.script.map((s) => <li key={s}>{s}</li>)}</ul>}
@@ -94,16 +115,23 @@ export default function TeamDrawer({ team, book, onSelect, onGame, openGameId, o
   );
 }
 
-/** Record (with home and road), against the spread, over/under, and points per game. */
+/** Record (with home and road), then the NFL's against the spread and over/under, or the NBA's and NHL's last 10 and average
+ *  margin (their schedules carry no lines), and points (goals) per game. */
 function Facts({ d }: { d: TeamDetail }) {
   const pf = avg(d.games.map((g) => g.pf)), pa = avg(d.games.map((g) => g.pa));
-  const rec = d.record;
+  const rec = d.record, hockey = d.league === "nhl", digits = hockey ? 2 : 1;
+  const last = d.games.slice(-10);
   return (
     <div className="facts td-facts">
       <div><span className="mut">Record</span><b>{rec?.overall ?? "–"}</b>{rec?.home && <small className="mut">{rec.home} home · {rec.road} road</small>}</div>
-      <div><span className="mut">Against the spread</span><b>{d.ats ?? "–"}</b></div>
-      <div><span className="mut">Over / under</span><b>{d.ou ?? "–"}</b></div>
-      <div><span className="mut">Points per game</span><b>{pf != null ? pf.toFixed(1) : "–"}</b>{pa != null && <small className="mut">{pa.toFixed(1)} allowed</small>}</div>
+      {d.league === "nfl" ? <>
+        <div><span className="mut">Against the spread</span><b>{d.ats ?? "–"}</b></div>
+        <div><span className="mut">Over / under</span><b>{d.ou ?? "–"}</b></div>
+      </> : <>
+        <div><span className="mut">Last {last.length || 10}</span><b>{last.length ? recordOf(last, hockey) : "–"}</b></div>
+        <div><span className="mut">Margin per game</span><b>{pf != null && pa != null ? `${pf - pa >= 0 ? "+" : "−"}${Math.abs(pf - pa).toFixed(digits)}` : "–"}</b></div>
+      </>}
+      <div><span className="mut">{hockey ? "Goals" : "Points"} per game</span><b>{pf != null ? pf.toFixed(digits) : "–"}</b>{pa != null && <small className="mut">{pa.toFixed(digits)} allowed</small>}</div>
     </div>
   );
 }
@@ -122,7 +150,7 @@ function NextGame({ d, book, stale, onGame, here }: { d: TeamDetail; book: strin
   const at = book !== "all" ? ` at ${book}` : "";
   return (
     <section className={`verdict td-next${plus ? " plus" : ""}`} aria-label="Next game">
-      <div className="v-label">Next game · week {n.week}</div>
+      <div className="v-label">Next game{n.week != null ? ` · week ${n.week}` : ""}</div>
       <div className="v-main">
         <div className="v-play"><b>{matchup(n.opp, n.home)}</b> <span className="mut">{kickoff(n.gameday, n.gametime)}</span></div>
         {s?.odds != null && s.book && <div className="v-price"><span className="odds"><Tick id={`ml|${n.game_id}|${d.team}|${s.book}`} what="odds" v={s.odds} /></span><BookName book={s.book} size={16} /></div>}
@@ -153,17 +181,17 @@ function Form({ d }: { d: TeamDetail }) {
   const [tip, setTip] = useState(false);
   const timer = useRef<number>();
   if (!games.length) return <p className="mut board-note">{d.team} hasn't played yet this season.</p>;
-  const bars = games.map((g) => ({ ...g, label: `W${g.week}`, margin: g.pf - g.pa }));
+  const hockey = d.league === "nhl";
+  const bars = games.map((g) => ({ ...g, label: tickOf(g), margin: g.pf - g.pa }));
   const byLabel = new Map(bars.map((b) => [b.label, b]));
-  const won = games.filter((g) => g.pf > g.pa).length, lost = games.filter((g) => g.pf < g.pa).length, tied = games.length - won - lost;
   const covered = games.filter((g) => g.ats === "W").length, lined = games.filter((g) => g.ats).length;
   const tap = () => { if (!coarse()) return; setTip(true); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setTip(false), 2500); };
   return (
     <section className="td-sec" aria-labelledby="td-form-h">
-      <h3 id="td-form-h" className="log-h">Last {games.length} games · point margin
-        <span className="hit-sum"><b>{won}-{lost}{tied ? `-${tied}` : ""}</b>{lined > 0 && <> · covered <b>{covered} of {lined}</b></>}</span></h3>
+      <h3 id="td-form-h" className="log-h">Last {games.length} games · {hockey ? "goal" : "point"} margin
+        <span className="hit-sum"><b>{recordOf(games, hockey)}</b>{lined > 0 && <> · covered <b>{covered} of {lined}</b></>}</span></h3>
       <div className="chart" onClick={tap} role="img"
-        aria-label={`${d.team}'s last ${games.length} games, oldest first: ${bars.map((b) => `week ${b.week} ${matchup(b.opp, b.home)}, ${result(b) === "W" ? "won" : result(b) === "L" ? "lost" : "tied"} ${b.pf}-${b.pa}`).join("; ")}`}>
+        aria-label={`${d.team}'s last ${games.length} games, oldest first: ${bars.map((b) => `${whenOf(b)} ${matchup(b.opp, b.home)}, ${result(b) === "W" ? "won" : result(b) === "L" ? "lost" : "tied"} ${b.pf}-${b.pa}${b.ot ? ` in ${b.ot === "SO" ? "a shootout" : "overtime"}` : ""}`).join("; ")}`}>
         <ResponsiveContainer width="100%" height={180}>
           <BarChart data={bars} margin={{ top: 8, right: 8, bottom: 0, left: -16 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--line)" />
@@ -172,8 +200,8 @@ function Form({ d }: { d: TeamDetail }) {
             <YAxis tick={{ fontSize: 11, fill: "var(--mut)" }} allowDecimals={false} />
             <Tooltip active={coarse() ? tip : undefined} cursor={{ fill: "var(--chip)" }}
               formatter={(_v: number, _n: string, item: { payload?: TeamGame }) => [gameLine(item.payload!, d.team), ""]} separator=""
-              labelFormatter={(l: string) => { const b = byLabel.get(l); return b ? `Week ${b.week} ${matchup(b.opp, b.home)}` : l; }}
-              contentStyle={{ background: "var(--card)", border: "1px solid var(--line)", color: "var(--ink)" }} />
+              labelFormatter={(l: string) => { const b = byLabel.get(l); return b ? `${whenOf(b)} ${matchup(b.opp, b.home)}` : l; }}
+              {...TOOLTIP_STYLE} />
             <ReferenceLine y={0} stroke="var(--mut)" />
             <Bar dataKey="margin" radius={[3, 3, 3, 3]} isAnimationActive={false}>
               {bars.map((b) => <BarCell key={b.label} fill={b.margin > 0 ? "var(--good)" : "var(--mut)"} fillOpacity={b.margin > 0 ? 1 : 0.45} />)}
@@ -188,7 +216,7 @@ function Form({ d }: { d: TeamDetail }) {
 /** "Won 27-20 · −3.5, covered · total 44.5, over": one game in words, for the tooltip. */
 function gameLine(g: TeamGame, team: string) {
   const r = result(g);
-  return [`${r === "W" ? "Won" : r === "L" ? "Lost" : "Tied"} ${g.pf}-${g.pa}`,
+  return [`${r === "W" ? "Won" : r === "L" ? "Lost" : "Tied"} ${g.pf}-${g.pa}${g.ot ? ` (${g.ot})` : ""}`,
     g.spread != null && g.ats && `${team} ${spreadText(g.spread)}, ${atsWord[g.ats]}`,
     g.total != null && g.ou && `total ${g.total}, ${ouWord[g.ou]}`].filter(Boolean).join(" · ");
 }
@@ -203,8 +231,9 @@ function FormTick({ x, y, g }: { x: number; y: number; g?: TeamGame & { label: s
   );
 }
 
-/** The season's scores, newest first, with the closing spread and total and how each went. */
-function Results({ games, team }: { games: TeamGame[]; team: string }) {
+/** The season's scores, newest first; the NFL's with the closing spread and total and how each went. */
+function Results({ d }: { d: TeamDetail }) {
+  const { games, team } = d, nfl = d.league === "nfl";
   const [all, setAll] = useState(false);
   if (!games.length) return null;
   const rows = [...games].reverse();
@@ -214,18 +243,22 @@ function Results({ games, team }: { games: TeamGame[]; team: string }) {
       <h3 id="td-res-h" className="sub-h">Results <span className="mut">· {games.length}</span></h3>
       <div className="card td-results">
         <table>
-          <caption className="sr-only">{team}'s games this season, newest first: the score, its closing spread against the result, and the total against the points scored</caption>
-          <thead><tr><th scope="col"><abbr title="Week">Wk</abbr></th><th scope="col">Game</th><th scope="col">Score</th><th scope="col">Spread</th><th scope="col">Total</th></tr></thead>
+          <caption className="sr-only">{team}'s games this season, newest first{nfl ? ": the score, its closing spread against the result, and the total against the points scored" : ""}</caption>
+          <thead><tr>{nfl ? <th scope="col"><abbr title="Week">Wk</abbr></th> : <th scope="col">Date</th>}<th scope="col">Game</th><th scope="col">Score</th>
+            {nfl && <><th scope="col">Spread</th><th scope="col">Total</th></>}</tr></thead>
           <tbody>
             {shown.map((g) => {
               const r = result(g);
               return (
-                <tr key={g.week}>
-                  <td className="mut">{g.week}</td>
+                <tr key={g.week ?? g.date}>
+                  <td className="mut">{nfl ? g.week : shortDate(g.date)}</td>
                   <td>{matchup(g.opp, g.home)}</td>
-                  <td><b className={`td-r${r === "W" ? " w" : ""}`}>{r}</b> {g.pf}-{g.pa}</td>
-                  <td>{g.spread == null ? <span className="mut">–</span> : <>{spreadText(g.spread)} <Mark v={g.ats} words={atsWord} /></>}</td>
-                  <td>{g.total == null ? <span className="mut">–</span> : <>{g.total} <Mark v={g.ou} words={ouWord} /></>}</td>
+                  <td><b className={`td-r${r === "W" ? " w" : ""}`}>{r}</b> {g.pf}-{g.pa}{g.ot && <small className="td-mark" title={g.ot === "SO" ? "shootout" : "overtime"}>
+                    <span aria-hidden>{g.ot}</span><span className="sr-only">{g.ot === "SO" ? "in a shootout" : "in overtime"}</span></small>}</td>
+                  {nfl && <>
+                    <td>{g.spread == null ? <span className="mut">–</span> : <>{spreadText(g.spread)} <Mark v={g.ats} words={atsWord} /></>}</td>
+                    <td>{g.total == null ? <span className="mut">–</span> : <>{g.total} <Mark v={g.ou} words={ouWord} /></>}</td>
+                  </>}
                 </tr>
               );
             })}
@@ -273,7 +306,7 @@ function Injuries({ team, onSelect }: { team: string; onSelect: (id: string, kin
 
 /** How its defense grades: the depth slots and markets it's softest and toughest against, by what those players do against
  *  it vs their usual. Context, not an edge: the projections already use it. */
-function Defense({ spots, team }: { spots: SoftSpot[]; team: string }) {
+function Defense({ spots, team, nfl }: { spots: SoftSpot[]; team: string; nfl: boolean }) {
   const byRank = [...spots].sort((a, b) => a.rank / a.n - b.rank / b.n);
   const soft = byRank.slice(0, SPOTS), tough = byRank.slice(-SPOTS).reverse().filter((s) => !soft.includes(s));
   const row = (s: SoftSpot) => {
@@ -282,7 +315,7 @@ function Defense({ spots, team }: { spots: SoftSpot[]; team: string }) {
     return (
       <li key={`${s.key}-${s.kind}`} title={`${matchupText(s.kind, s.key.replace(/\d+$/, ""), team, s.rank, s.n, s.factor, s.key)} Context, not an edge: the projections already use this defense.`}>
         <span className={`row-meta mgrade td-grade${tone}`}>{s.grade}</span>
-        <span><b>{s.key}</b> {KIND_LABEL[s.kind].toLowerCase()}</span>
+        <span><b>{nfl ? s.key : cap(spotWho(s.key))}</b> {KIND_LABEL[s.kind].toLowerCase()}</span>
         <span className="mut td-off">{off >= 0 ? "+" : "−"}{Math.abs(off)}% vs usual{s.allowed != null && ` · ${s.allowed.toFixed(1)} a game`}
           <span className="sr-only">. {matchupText(s.kind, s.key.replace(/\d+$/, ""), team, s.rank, s.n, s.factor, s.key)}</span></span>
       </li>
@@ -290,12 +323,12 @@ function Defense({ spots, team }: { spots: SoftSpot[]; team: string }) {
   };
   return (
     <section className="td-sec" aria-labelledby="td-def-h">
-      <h3 id="td-def-h" className="sub-h">{team}'s defense <small className="mut">· what each depth slot does against it vs their usual</small></h3>
+      <h3 id="td-def-h" className="sub-h">{team}'s defense <small className="mut">· what each {nfl ? "depth slot" : "position"} does against it vs their usual</small></h3>
       <div className="td-def">
         <div><h4 className="mut">Softest against</h4><ul>{soft.map(row)}</ul></div>
         {tough.length > 0 && <div><h4 className="mut">Toughest against</h4><ul>{tough.map(row)}</ul></div>}
       </div>
-      <p className="mut board-note">A is the softest fifth of the league for that slot, F the toughest. Context, not an edge: the projections already use it.</p>
+      <p className="mut board-note">A is the softest fifth of the league for that {nfl ? "slot" : "position"}, F the toughest. Context, not an edge: the projections already use it.</p>
     </section>
   );
 }

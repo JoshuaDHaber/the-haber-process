@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { TOOLTIP_STYLE } from "../chartTooltip";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Bar, BarChart, CartesianGrid, Cell as BarCell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, kindLeague, type Kind } from "../api";
@@ -70,8 +71,8 @@ export default function PlayerDrawer({ playerId, initialKind, pick, marketWeight
   const baseRates = useQuery({ queryKey: ["base-rates", league], queryFn: () => api.baseRates(league), staleTime: 60 * 60_000 });
   const ladder = useQuery({ queryKey: ["ladder", playerId, kind, ODDS_RANGE, marketWeight], queryFn: () => api.lines(playerId, kind, ODDS_RANGE, marketWeight) });
   const yesNo = isYesNo(kind);
-  // an NFL player's team and opponent open the team drawer (the NBA and NHL have none)
-  const nflTeams = !isPerMinute(initialKind);
+  // the player's team and opponent open the team drawer, for a player of the league on screen (its drawer reads that league)
+  const teamLinks = kindLeague(initialKind) === getLeague();
   const quotes = ladder.data?.quotes ?? [];
   const atBook = quotes.filter((q) => book === "all" || q.book === book);
   const lines = yesNo ? [] : [...new Set(atBook.filter((q) => !q.alt).map((q) => q.line))].sort((a, b) => a - b);
@@ -131,7 +132,7 @@ export default function PlayerDrawer({ playerId, initialKind, pick, marketWeight
               <Avatar name={data.name} src={data.headshot} size={84} />
               <div>
                 <div className="pd-name"><h2>{data.name}</h2><FavButton player={data} /></div>
-                <div className="mut"><span className="pos-tag">{data.pos}</span> {nflTeams ? <><TeamLink team={data.team} /> {proj.home ? "vs" : "@"} <TeamLink team={proj.opp} /></> : <>{data.team} {matchup(proj.opp, proj.home)}</>}{proj.thin && <> <span className="badge">Thin history</span></>}</div>
+                <div className="mut"><span className="pos-tag">{data.pos}</span> {teamLinks ? <><TeamLink team={data.team} /> {proj.home ? "vs" : "@"} <TeamLink team={proj.opp} /></> : <>{data.team} {matchup(proj.opp, proj.home)}</>}{proj.thin && <> <span className="badge">Thin history</span></>}</div>
               </div>
             </div>
             {wxText && (
@@ -206,7 +207,7 @@ export default function PlayerDrawer({ playerId, initialKind, pick, marketWeight
                   <Tooltip active={coarse() ? tip : undefined} cursor={{ fill: "var(--chip)" }}
                     formatter={(v: number) => (isDouble(kind) ? [`${v}`, "Stats at 10+"] : isPerMinute(kind) && kind !== "ags" ? [`${v}`, KIND_LABEL[kind]] : kind === "ags" ? [`${v}`, "Goals"] : kind === "ftd" ? [v ? "Yes" : "No", "First TD"] : yesNo ? [`${v}`, "TDs"] : kind === "ptd" ? [`${v}`, "Passing TDs"] : isCount(kind) ? [`${v}`, "Receptions"] : [`${v} yds`, kind === "lng" || kind === "rlng" ? "Longest" : "Yards"])}
                     labelFormatter={(l: string) => { const b = byLabel.get(l); return b?.missed ? `${l}: no game (bye, injury or inactive)` : `${l}${b?.opp ? ` vs ${b.opp}` : ""}`; }}
-                    contentStyle={{ background: "var(--card)", border: "1px solid var(--line)", color: "var(--ink)" }} />
+                    {...TOOLTIP_STYLE} />
                   {seasonStarts(bars).map((b) => (
                     <ReferenceLine key={b.label} x={b.label} position="start" stroke="var(--mut)" strokeDasharray="2 2"
                       label={{ value: String(b.season), position: "insideTopLeft", fill: "var(--mut)", fontSize: 10 }} />
