@@ -19,6 +19,8 @@ MARKETS = [
     (r"pass(ing)? (\+|and|&) r", "other"),   # passing + rushing yards (FanDuel cuts it to "PASSING + R..."): not projected
     (r"rush(ing)? (\+|and|&) rec|rush(ing)? \+ re|rush ?\+ ?rec", "rr"),
     (r"pass(ing)? (td|tds|touchdowns?)", "ptd"), (r"first (td|touchdown)", "ftd"),
+    # the NHL's (checked before "to score" and "points"): an NHL slip's points and assists are made hockey's in parse()
+    (r"shots on goal|\bsog\b", "sog"), (r"goal ?scorer|to score (a )?goal|any ?time goal", "ags"),
     (r"any ?time (td|touchdown)|to score|anytime scorer", "td"),
     (r"pass(ing)? (yds|yards)|\bpass(ing)?\b", "pass"), (r"rush(ing)? (yds|yards)|\brush(ing)?\b", "rush"),
     (r"receptions|\bcatches\b", "recs"), (r"rec(eiving)? (yds|yards)|\breceiv", "rec"),
@@ -30,7 +32,8 @@ MARKETS = [
     (r"three|3.pt|3.point", "threes"), (r"rebounds", "reb"), (r"assists", "ast"), (r"steals", "stl"), (r"blocks", "blk"),
     (r"points", "pts"),
 ]
-YES_NO = {"td", "ftd", "dd", "tpl"}
+YES_NO = {"td", "ftd", "dd", "tpl", "ags"}
+HOCKEY = {"pts": "hpts", "ast": "hast"}   # an NHL slip's points and assists
 
 
 def _kind(text: str) -> str:
@@ -364,6 +367,7 @@ def _american(dec: float) -> int:
 
 def parse(text: str) -> dict:
     """The slip in bet_screens.SCHEMA's shape, from OCR text; legs it couldn't make out are simply missing."""
+    text = re.sub(r"\$(\s?\d[\d,]*):(\d{2})(?!\d)", r"$\1.\2", text)   # OCR's colon for a cents point ("$33:38")
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     low = text.lower()
     fd, b365, dk = _fanduel(lines), _bet365(lines) + _moneylines(lines), _draftkings(lines)
@@ -383,6 +387,9 @@ def parse(text: str) -> dict:
             book = b
     if fanatics:
         book = "Fanatics"
+    if re.search(r"\bnhl\b", low) and not re.search(r"\b(nba|nfl)\b", low):
+        for leg in legs:
+            leg["kind"] = HOCKEY.get(leg["kind"], leg["kind"])
     if card and legs is card or book is None and (legs is dk and legs or re.search(r"\bDK\d{12,}", text)):
         book = "DraftKings"   # its bet card never names the book; its bet id does ("ID: DK639310633167204887")
     # the bet's price: beside "Parlay" / "Single" or on the line after it (Apple's reader splits "SAME GAME PARLAY" / "+1300")
