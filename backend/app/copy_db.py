@@ -46,6 +46,12 @@ def copy(source_url: str, target_url: str, log=print, with_history: bool = False
     counts = {}
     # a table the source doesn't have yet (one added since the source last started) is left empty, not an error
     have = set(inspect(src).get_table_names())
+    # the reverse: tables the source has but this checkout's models don't define (a league added since it was cut).
+    # They aren't copied, so the target keeps whatever it had: say so loudly rather than leave a quietly stale league.
+    unknown = sorted(n for n in have - set(Base.metadata.tables) if not n.startswith(("alembic", "sqlite_")))
+    if unknown:
+        log(f"WARNING: the source has {len(unknown)} table(s) this checkout's models don't define, so they are NOT copied "
+            f"and the target keeps its old rows: {', '.join(unknown)}. Run the copy from an up-to-date checkout.")
     with src.connect() as s, Session(dst) as d:
         for table in reversed(tables):
             d.execute(table.delete())
