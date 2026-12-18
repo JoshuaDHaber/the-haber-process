@@ -88,3 +88,24 @@ def test_a_table_the_source_lacks_is_left_empty(tmp_path):
     counts = copy(src, dst, log=logs.append)
     assert counts["nba_run_tables"] == 0 and counts["runs"] == 1
     assert any("nba_run_tables: not in the source yet" in m for m in logs)
+
+
+def test_a_source_table_this_checkout_does_not_know_is_flagged(tmp_path):
+    from sqlalchemy import text
+    src, dst = f"sqlite:///{tmp_path}/src.db", f"sqlite:///{tmp_path}/dst.db"
+    eng = _seed(src)
+    with eng.begin() as c:   # a source with a league this checkout predates
+        c.execute(text("CREATE TABLE xhl_runs (id INTEGER PRIMARY KEY)"))
+        c.execute(text("INSERT INTO xhl_runs (id) VALUES (1)"))
+    logs = []
+    counts = copy(src, dst, log=logs.append)
+    assert "xhl_runs" not in counts and counts["runs"] == 1   # the rest still copies
+    assert any(m.startswith("WARNING") and "xhl_runs" in m for m in logs)
+
+
+def test_no_warning_when_the_checkout_knows_every_source_table(tmp_path):
+    src, dst = f"sqlite:///{tmp_path}/src.db", f"sqlite:///{tmp_path}/dst.db"
+    _seed(src)
+    logs = []
+    copy(src, dst, log=logs.append)
+    assert not any("WARNING" in m for m in logs)
