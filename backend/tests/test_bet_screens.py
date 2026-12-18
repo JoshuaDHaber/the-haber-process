@@ -318,6 +318,25 @@ def test_a_fanatics_same_game_parlay_reads_the_need_over_the_player_and_market(r
     assert s["legs"][5]["text"] == "Karl-Anthony Towns 31+ Points + Rebounds + Assists"
 
 
+def test_a_fanatics_sgp_plus_of_two_nhl_same_game_parlays_reads_shots_on_goal():
+    """Fanatics' SGP+: two NHL same game parlays in one bet, each under its own "3 Leg +140" header, every leg "2+" over
+    "Player - Shots on Goal". Tesseract reads the struck-through payout's point as a colon ("$33:38$38.99")."""
+    s = slip_text.parse(slip("fanatics-sgp-plus-nhl"))
+    assert (s["sportsbook"], s["bet_type"], s["stake"], s["to_return"]) == ("Fanatics", "parlay", 5.35, 38.99)
+    assert (s["odds"], s["boost"]) == (524, 20.0)   # $33.38 struck through on $5.35 is +524; $38.99 pays 20% more profit
+    assert [(l["player"], l["kind"], l["side"], l["line"], l["odds"]) for l in s["legs"]] == [
+        ("Alexis Lafreniere", "sog", "Over", 1.5, -300), ("Mika Zibanejad", "sog", "Over", 1.5, -275), ("Will Cuylle", "sog", "Over", 1.5, -285),
+        ("Bryan Rust", "sog", "Over", 1.5, -285), ("Evgeni Malkin", "sog", "Over", 1.5, -245), ("Sidney Crosby", "sog", "Over", 1.5, -260)]
+    assert s["legs"][0]["text"] == "Alexis Lafreniere 2+ Shots on Goal"
+
+
+@pytest.mark.parametrize("text, kind", [("Connor McDavid - Points", "hpts"), ("Connor McDavid - Assists", "hast"),
+                                        ("Connor McDavid - Anytime Goal Scorer", "ags")])
+def test_nhl_points_assists_and_goals_read_as_hockey_markets(text, kind):
+    s = slip_text.parse(f"Fanatics Sportsbook\nNHL • EDM at CGY, Today 9:05pm\n1+ -150\n{text}")
+    assert [(l["player"], l["kind"]) for l in s["legs"]] == [("Connor McDavid", kind)]
+
+
 @pytest.mark.parametrize("reader", ["", "-apple"])
 def test_a_draftkings_bet_slip_with_a_boost_on_only_part_of_the_stake(reader):
     """DraftKings' bet slip before placing: each leg on one line ("30+ | Stefon Diggs Receiving Yards"; Apple's reader
