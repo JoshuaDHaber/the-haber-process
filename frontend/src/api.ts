@@ -116,6 +116,9 @@ export interface Projection {
   dvp?: number | null; dvp_rank?: number | null; dvp_n?: number | null;
   /** NFL: what the grade is for, his depth slot ("WR2", "RB1") or, past the depth tracked, his position ("WR"). */
   dvp_slot?: string | null;
+  /** NFL first quarter (backend engine/q1.py), on rushing, receiving and passing yards and receptions: the projection,
+   *  its typical error and his last 5 first quarters. Shown for reference, never priced. Null elsewhere and on older runs. */
+  q1_mu?: number | null; q1_sd?: number | null; q1_last5?: number[] | null;
 }
 export interface Pick {
   player_id: string; name: string; pos: string; team: string; opp: string; home: boolean; kind: Kind;
