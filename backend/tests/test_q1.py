@@ -68,3 +68,14 @@ def test_last_five_first_quarters_count_games_played_without_a_touch_as_zero():
     stats = pd.DataFrame({"player_id": "a", "season": 2025, "week": range(1, 8), "t": [202500 + w for w in range(1, 8)]})
     cut = pd.DataFrame({"player_id": "a", "season": 2025, "week": [3, 7], "q1_rush": 0.0, "q1_rec": [9.0, 21.0], "q1_pass": 0.0, "q1_recs": 1.0})
     assert q1.last_n(stats, cut)[("a", "rec")] == [9.0, 0.0, 0.0, 0.0, 21.0]
+
+
+def test_smoothing_makes_the_spread_rise_steadily_and_keeps_the_chances_calibrated():
+    rng = np.random.default_rng(3)
+    mu = rng.uniform(30, 70, 4000)
+    g = pd.DataFrame({"kind": "pass", "mu": mu, "actual": mu + rng.normal(0, 0.5 * mu)})
+    t = q1.smooth_dist(g, q1.model.fit_dist(g)["pass"])
+    assert np.all(np.diff(t["sd"]) > 0)
+    line = 50.0
+    p = np.mean([q1.model.prob_over_under_dist(m, line, t)[0] for m in g.mu])
+    assert p == pytest.approx((g.actual > line).mean(), abs=0.02)

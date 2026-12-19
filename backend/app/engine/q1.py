@@ -14,7 +14,9 @@ fitted on the walk-forward backtest, whose full-game projections are matched to 
   * a player's own past first-quarter share added only noise, shrunk or not: two seasons of a receiver's first
     quarters say almost nothing about the next (season-to-season correlation 0.09)
   * spread of outcomes: the error tables (model.fit_dist) for yards, within 2 to 4 points of the real chance at
-    typical lines; receptions as a Poisson count (variance / mean 1.02), which beat the table at 0.5, 1.5 and 2.5
+    typical lines; receptions as a Poisson count (variance / mean 1.02), which beat the table at 0.5, 1.5 and 2.5.
+    With a fifth of a game's yards in each table, its bins are thin (about 130 quarterbacks each) and their spreads
+    bounced (30, 31, 30, 38 yards for projections of 46 to 60): smooth_dist puts a straight line through them
 """
 import numpy as np
 import pandas as pd
@@ -65,6 +67,16 @@ def project(mu, kind: str, pos: str, spread: float, fits: dict):
     return None if f is None else float(mu) * share(f, pos, float(spread))
 
 
+def smooth_dist(g: pd.DataFrame, table: dict) -> dict:
+    """A fit_dist table with its spread by projection size replaced by a least-squares line through the bins (kept
+    positive), and the standardized errors' quantiles recomputed against that line, so the chances stay calibrated."""
+    mus, sds = np.asarray(table["mu"]), np.asarray(table["sd"])
+    slope, icept = np.polyfit(mus, sds, 1) if len(mus) > 1 else (0.0, float(sds[0]))
+    sd = np.maximum(icept + slope * mus, 0.25 * sds.mean())
+    z = (g.actual - g.mu) / np.interp(g.mu, mus, sd)
+    return dict(mu=[float(x) for x in mus], sd=[float(x) for x in sd], z=[float(x) for x in np.quantile(z, model.Z_PROBS)])
+
+
 def fit(rows: pd.DataFrame) -> dict:
     """From backtest_rows: per market the share fit ("fits"), the error tables keyed q1_<kind> ("dist"; receptions a
     Poisson count), and an in-sample summary per market (n, mae, bias, share)."""
@@ -72,7 +84,8 @@ def fit(rows: pd.DataFrame) -> dict:
     r = rows[rows.kind.isin(fits)].copy()
     r["q1mu"] = [project(m, k, p, s, fits) for m, k, p, s in zip(r.mu, r.kind, r.pos, r.sp)]
     yards = r[r.kind != "recs"]
-    dist = {KINDS[k]: v for k, v in model.fit_dist(yards.assign(mu=yards.q1mu, actual=yards.q1)).items()}
+    y = yards.assign(mu=yards.q1mu, actual=yards.q1)
+    dist = {KINDS[k]: smooth_dist(y[y.kind == k], v) for k, v in model.fit_dist(y).items()}
     if "recs" in fits:
         dist[KINDS["recs"]] = {"poisson": True}
     summary = {k: dict(n=len(g), mae=float((g.q1 - g.q1mu).abs().mean()), bias=float((g.q1 - g.q1mu).mean()),
