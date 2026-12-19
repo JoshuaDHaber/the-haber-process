@@ -141,6 +141,9 @@ class ProjectionOut(BaseModel):
     dvp_rank: Optional[int] = None    # 1 = the softest matchup of dvp_n
     dvp_n: Optional[int] = None
     dvp_slot: Optional[str] = None    # NFL: what was graded, his depth slot ("WR2") or, past the depth tracked, his position
+    q1_mu: Optional[float] = None     # NFL first quarter (engine/q1.py): shown for reference, never priced
+    q1_sd: Optional[float] = None
+    q1_last5: Optional[list[float]] = None
 
 
 class PickOut(BaseModel):

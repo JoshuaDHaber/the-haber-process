@@ -15,6 +15,7 @@ from .engine import data, model, odds
 from .odds_keys import KeyRing
 from .engine import correlation as cm
 from .engine import early_win as ew
+from .engine import q1 as q1m
 from .engine import endzone as ez
 from .engine import injuries as injm
 from .engine import moneyline as mlm
@@ -57,6 +58,8 @@ def reusable_calibration(season: int, now: datetime = None, week: Optional[int] 
             return None  # fitted before weather was modeled
         if not isinstance((v.get("_correlation") or {}).get("pairs"), dict):
             return None  # fitted before same-game correlations
+        if "_q1" not in v:
+            return None  # fitted before first-quarter projections
         if cal.get("qb_rec_k") != model.QB_REC_K:
             return None  # error tables fitted with another receiver adjustment for a downgrade at quarterback
         if (now - datetime.fromisoformat(cal["at"])).days > CALIBRATION_MAX_AGE_DAYS:
@@ -253,6 +256,7 @@ def run_projections(exclude=(), keep_dnp=False, season=None, week=None, log: Log
         var_params["_weather"] = wxm.summary(bt, wx_coef)
         var_params["_correlation"] = cm.fit(pd.concat([bt, bt_td]), var_params)
         log(_correlation_line(var_params["_correlation"]))
+        var_params["_q1"] = _fit_q1(bt, played, seasons, log)
         var_params["_calibration"] = dict(at=datetime.utcnow().isoformat(), season=season, week=week, qb_rec_k=model.QB_REC_K)
         log(f"Redistribution: {var_params['_redistribution']['summary']}")
         log("Weather: " + _weather_line(wx_coef))
@@ -291,6 +295,7 @@ def run_projections(exclude=(), keep_dnp=False, season=None, week=None, log: Log
     log(f"  {len(teams)} games; win-probability curve sd {sigma:.2f} pts, Brier {bt_sum['ml']['mae_model']:.3f}"
         + (f" (closing moneyline {bt_sum['ml']['mae_market']:.3f})" if bt_sum["ml"].get("mae_market") is not None else ""))
 
+    _add_q1(proj, var_params.get("_q1") or {}, stats, seasons, log)
     proj["status"] = proj.player_id.map(status).fillna("")
     proj.loc[proj.player_id.isin(manual_ids), "status"] = "Out"
     gone = proj[proj.status.isin(drop)]
@@ -308,12 +313,48 @@ def run_projections(exclude=(), keep_dnp=False, season=None, week=None, log: Log
                        gametime="" if pd.isna(r.gametime) else str(r.gametime), last5=[float(x) for x in r.last5],
                        wx=float(r.wx), teammate_out=getattr(r, "teammate_out", "") or "", thin=bool(pd.notna(getattr(r, "thin", False)) and getattr(r, "thin", False)),
                        qb_adj=_float_or_none(getattr(r, "qb_adj", None)), qb_name=_str_or_empty(getattr(r, "qb_name", "")),
+                       q1_mu=_float_or_none(getattr(r, "q1_mu", None)), q1_sd=_float_or_none(getattr(r, "q1_sd", None)),
+                       q1_last5=r.q1_last5 if isinstance(getattr(r, "q1_last5", None), list) else None,
                        **_dvp_cols(r))
             for r in proj.itertuples()]
         s.add(run)
         s.commit()
         log(f"Stored run {run.id}: {len(run.projections)} projections, {len(excluded)} players excluded")
         return run.id
+
+
+def _fit_q1(bt: pd.DataFrame, played: pd.DataFrame, seasons: list, log: Log) -> dict:
+    """The first-quarter shares and error tables (engine/q1.py) from the backtest, or {} (no first-quarter projections
+    this run) when play-by-play can't be loaded."""
+    try:
+        q1 = data.load_q1(seasons)
+        fitted = q1m.fit(q1m.backtest_rows(bt, q1, model._spread_lookup(played)))
+        log(f"First quarter: {q1m.describe(fitted)}")
+        return fitted
+    except Exception as e:
+        log(f"First quarter: couldn't fit shares ({e})")
+        return {}
+
+
+def _add_q1(proj: pd.DataFrame, fitted: dict, stats: pd.DataFrame, seasons: list, log: Log) -> None:
+    """q1_mu, q1_sd and q1_last5 on each row of a first-quarter market (engine/q1.py), None elsewhere or when the
+    calibration has no first-quarter fit. Shown for reference only: no book lines, never priced."""
+    proj["q1_mu"], proj["q1_sd"], proj["q1_last5"] = None, None, None
+    if not fitted.get("fits") or proj.empty:
+        return
+    try:
+        recent = q1m.last_n(stats, data.load_q1(seasons))
+    except Exception as e:
+        log(f"First quarter: no recent first quarters ({e})")
+        recent = {}
+    mus, sds, last = [], [], []
+    for r in proj.itertuples():
+        m = q1m.project(r.mu, r.kind, r.pos, r.spread, fitted["fits"]) if r.kind in q1m.KINDS else None
+        mus.append(m)
+        sds.append(None if m is None else q1m.sd(m, r.kind, fitted["dist"]))
+        last.append(None if m is None else recent.get((r.player_id, r.kind), []))
+    proj["q1_mu"], proj["q1_sd"], proj["q1_last5"] = mus, sds, last
+    log(f"First quarter: {sum(m is not None for m in mus)} projections")
 
 
 def _add_promos(teams: dict, var_params: dict, sched: pd.DataFrame, stats: pd.DataFrame, proj: pd.DataFrame, season: int,

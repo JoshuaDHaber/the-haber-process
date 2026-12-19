@@ -69,7 +69,7 @@ PIPELINE_COLUMNS = ["player_id", "player_display_name", "position", "season", "w
 PBP_COLUMNS = ["game_id", "play_id", "season", "week", "season_type", "receiver_player_id", "complete_pass", "receiving_yards",
                "rusher_player_id", "rush_attempt", "rushing_yards", "two_point_attempt", "touchdown", "td_player_id",
                "td_team", "rush_touchdown", "pass_touchdown", "yards_gained", "return_yards", "total_home_score", "total_away_score",
-               "yardline_100", "posteam", "pass_attempt"]
+               "yardline_100", "posteam", "pass_attempt", "qtr", "passer_player_id", "passing_yards"]
 
 
 def load_stats(seasons, usecols=None, positions=None):
@@ -145,12 +145,33 @@ def _redzone(p):
                      ignore_index=True)
 
 
-PBP_CUTS = {"catches": _catches, "rushes": _rushes, "first_tds": _first_tds, "tds": _tds, "leads": _leads, "redzone": _redzone}
+def _q1(p):
+    """Each player's first-quarter box score in every game he touched the ball in it: rushing, receiving and passing yards,
+    and receptions (q1_rush, q1_rec, q1_pass, q1_recs). Two-point tries don't count, as in the box score. A player who
+    played the game but did nothing in the first quarter has no row: his first quarter was 0."""
+    p = p[(p.qtr == 1) & (p.two_point_attempt.fillna(0) != 1)]
+    ru = p[(p.rush_attempt == 1) & p.rusher_player_id.notna()]
+    re_ = p[(p.pass_attempt == 1) & p.receiver_player_id.notna()]
+    pa = p[(p.pass_attempt == 1) & p.passer_player_id.notna()]
+    parts = [pd.DataFrame({"player_id": ru.rusher_player_id, "season": ru.season, "week": ru.week,
+                           "q1_rush": ru.rushing_yards.fillna(0).astype(float)}),
+             pd.DataFrame({"player_id": re_.receiver_player_id, "season": re_.season, "week": re_.week,
+                           "q1_rec": re_.receiving_yards.fillna(0).astype(float), "q1_recs": re_.complete_pass.fillna(0).astype(float)}),
+             pd.DataFrame({"player_id": pa.passer_player_id, "season": pa.season, "week": pa.week,
+                           "q1_pass": pa.passing_yards.fillna(0).astype(float)})]
+    out = pd.concat(parts, ignore_index=True)
+    cols = ["q1_rush", "q1_rec", "q1_pass", "q1_recs"]
+    return out.groupby(["player_id", "season", "week"], as_index=False)[cols].sum(min_count=0)
+
+
+PBP_CUTS = {"catches": _catches, "rushes": _rushes, "first_tds": _first_tds, "tds": _tds, "leads": _leads, "redzone": _redzone,
+            "q1": _q1}
 CUT_COLUMNS = {"catches": ["player_id", "season", "week", "yards"], "rushes": ["player_id", "season", "week", "yards"],
                "first_tds": ["player_id", "season", "week", "game_id"],
                "tds": ["player_id", "season", "week", "game_id", "team", "kind", "yards"],
                "leads": ["game_id", "home_lead", "away_lead", "season"],
-               "redzone": ["player_id", "season", "week", "team", "kind"]}
+               "redzone": ["player_id", "season", "week", "team", "kind"],
+               "q1": ["player_id", "season", "week", "q1_rush", "q1_rec", "q1_pass", "q1_recs"]}
 
 
 def _load_pbp(seasons, cut, keep_raw=None):
@@ -212,6 +233,11 @@ def load_tds(seasons):
 def load_redzone(seasons):
     """Every regular-season target and carry inside the 20 (player_id, season, week, team, kind tgt/car)."""
     return _load_pbp(seasons, "redzone")
+
+
+def load_q1(seasons):
+    """Each player's regular-season first-quarter yards and receptions per game (see _q1)."""
+    return _load_pbp(seasons, "q1")
 
 
 def load_leads(seasons, keep_raw=None):
