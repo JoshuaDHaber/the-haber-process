@@ -206,3 +206,15 @@ def test_nhl_team_drawer_counts_overtime_losses(nhl_client, monkeypatch):
     n = d["next"]
     assert n["game_id"] == GID and n["on_slate"] and n["total"] == 6.5 and n["spread"] is None
     assert n["moneyline"]["team"] == "BOS"
+
+
+def test_nhl_a_game_a_later_sync_dropped_stays_on_the_games_page(nhl_client):
+    """The NBA's rule (test_nba): a game that started earlier today keeps its page after a sync builds a run without it."""
+    with SessionLocal() as s:
+        old = s.query(NhlRun).one()
+        old.games = [dict(old.games[0], start=(datetime.utcnow() - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%MZ"))]
+        s.add(NhlRun(season=2027, slate=old.slate, backtest={}, variance={}, excluded=[], games=[], teams={}))
+        s.commit()
+    assert [g["game_id"] for g in nhl_client.get("/api/nhl/meta").json()["games"]] == [GID]
+    assert nhl_client.get("/api/nhl/projections", params={"game_id": GID}).json()
+    assert nhl_client.get("/api/nhl/players/p1").json()["picks"] == []

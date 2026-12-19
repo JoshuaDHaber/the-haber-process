@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import books, config, market_fit, standings
+from .. import books, config, market_fit, standings, started
 from .. import teams as teamsm
 from ..db import NhlAltLine, NhlOddsLine, NhlPickLog, NhlProjection, NhlRun, SessionLocal, current_lines, player_quotes
 from ..engine import hot as hotm
@@ -64,7 +64,7 @@ def _upcoming(run: NhlRun, now: Optional[datetime] = None) -> list[dict]:
 def meta(request: Request, db: Session = Depends(get_db)):
     run = latest_run(db)
     # every game on the run, started ones too: the Games page lists those last, so their projections stay in view
-    slate = sorted(run.games or [], key=lambda g: g["start"]) if run else []
+    slate = started.slate(db, NhlRun, run)   # and today's started games an earlier run had
     recs = standings.records("hockey/nhl", run.season, config.NHL_CACHE, espn.ABBR) if slate else {}
     games = [Game(game_id=g["game_id"], label=_label(g["game_id"]), gameday=g["gameday"], gametime=g["gametime"],
                   records={t: recs[t] for t in (g["away"], g["home"]) if t in recs})
@@ -184,8 +184,12 @@ def projections(kind: Optional[NhlKind] = None, game_id: Optional[str] = None, g
     if not run:
         return []
     # one game's projections stay up after it starts (its page shows them); the slate-wide boards drop it
-    live = [g["game_id"] for g in (run.games or []) if g["game_id"] == game_id] if game_id else [g["game_id"] for g in _upcoming(run)]
-    stmt = select(NhlProjection).where(NhlProjection.run_id == run.id, NhlProjection.game_id.in_(live)).order_by(NhlProjection.mu.desc(), NhlProjection.id)
+    # (from the earlier run it was carried from, when a sync since has dropped it)
+    rid = started.run_for_game(db, NhlRun, run, game_id) if game_id else run.id
+    if rid is None:
+        return []
+    live = [game_id] if game_id else [g["game_id"] for g in _upcoming(run)]
+    stmt = select(NhlProjection).where(NhlProjection.run_id == rid, NhlProjection.game_id.in_(live)).order_by(NhlProjection.mu.desc(), NhlProjection.id)
     if kind:
         stmt = stmt.where(NhlProjection.kind == kind)
     if game_id:
@@ -422,11 +426,20 @@ def player_search(q: str = Query("", max_length=60), limit: int = Query(12, ge=1
 def player(player_id: str, market_weight: Optional[float] = Query(None, ge=0, le=1), db: Session = Depends(get_db)):
     run = latest_run(db)
     rows = db.scalars(select(NhlProjection).where(NhlProjection.run_id == run.id, NhlProjection.player_id == player_id).order_by(NhlProjection.id)).all() if run else []
+    pp = None
+    if not rows:
+        # a player whose game started earlier today and has left the newest run: its pregame projections, no prices
+        for gid, (_, rid) in started.carried(db, NhlRun, run).items():
+            rows = db.scalars(select(NhlProjection).where(NhlProjection.run_id == rid, NhlProjection.game_id == gid, NhlProjection.player_id == player_id).order_by(NhlProjection.id)).all()
+            if rows:
+                pp = pd.DataFrame()
+                break
     if not rows:
         raise HTTPException(404, "Player has no projection in the current run")
     p = rows[0]
-    df = all_picks(db, run, market_weight)
-    pp = df[df.player_id == player_id] if not df.empty else df
+    if pp is None:
+        df = all_picks(db, run, market_weight)
+        pp = df[df.player_id == player_id] if not df.empty else df
     return PlayerDetail(player_id=player_id, name=p.name, pos=p.pos, team=p.team,
                         headshot=HEADSHOT.format(player_id),
                         projections=[ProjectionOut.model_validate(r, from_attributes=True) for r in rows],
