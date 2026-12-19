@@ -24,6 +24,14 @@ SITE = "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl"
 WEB = "https://site.web.api.espn.com/apis/common/v3/sports/hockey/nhl"
 GAME_TYPES = {2, 3}   # regular season and playoffs (not the preseason or the All-Star game)
 NHL_TEAMS = set(TEAM_NAMES)
+# ESPN spells one team two ways: its teams and rosters say UTAH, its scoreboard, game logs and injury report say UTA.
+# Read every one as the app's code (TEAM_NAMES), or Utah's games fall out of the slate and everyone's logs.
+ABBR = {"UTA": "UTAH"}
+
+
+def abbr(code: Optional[str]) -> Optional[str]:
+    """ESPN's team abbreviation as the app's team code."""
+    return ABBR.get(code, code)
 LOG_COLUMNS = ["player_id", "event_id", "season", "date", "team", "opp", "home", "toi", "g", "a", "pts", "sog", "ppp",
                "home_score", "away_score"]
 GAMELOG_DIR = "gamelogs_v1"
@@ -44,7 +52,7 @@ def get_json(url: str, max_age_hours: Optional[float] = 6) -> dict:
 def teams() -> list[dict]:
     """[{id, abbr, name}] for all 32 teams."""
     js = get_json(f"{SITE}/teams", max_age_hours=24 * 7)
-    return [dict(id=t["team"]["id"], abbr=t["team"]["abbreviation"], name=t["team"]["displayName"])
+    return [dict(id=t["team"]["id"], abbr=abbr(t["team"]["abbreviation"]), name=t["team"]["displayName"])
             for t in js["sports"][0]["leagues"][0]["teams"]]
 
 
@@ -88,7 +96,7 @@ def parse_scoreboard(js: dict) -> list[dict]:
         at = _et(e["date"])
         o = (c.get("odds") or [{}])[0]
         status = c["status"]["type"]
-        home, away = side["home"]["team"]["abbreviation"], side["away"]["team"]["abbreviation"]
+        home, away = abbr(side["home"]["team"]["abbreviation"]), abbr(side["away"]["team"]["abbreviation"])
         if home not in NHL_TEAMS or away not in NHL_TEAMS:
             continue
         season = int(e["season"]["year"])
@@ -166,8 +174,8 @@ def parse_gamelog(js: dict, player_id: str) -> list[dict]:
                     continue
                 at = _et(info["gameDate"])
                 rows.append(dict(player_id=player_id, event_id=str(ev["eventId"]), season=season or season_for(at.date()),
-                                 date=at.strftime("%Y-%m-%d"), team=(info.get("team") or {}).get("abbreviation"),
-                                 opp=(info.get("opponent") or {}).get("abbreviation"), home=info.get("atVs") == "vs",
+                                 date=at.strftime("%Y-%m-%d"), team=abbr((info.get("team") or {}).get("abbreviation")),
+                                 opp=abbr((info.get("opponent") or {}).get("abbreviation")), home=info.get("atVs") == "vs",
                                  toi=toi, g=g, a=a, pts=pts, sog=sog, ppp=ppp,
                                  home_score=_num(info.get("homeTeamScore")), away_score=_num(info.get("awayTeamScore"))))
     return rows
@@ -193,6 +201,7 @@ def gamelogs(player_ids, seasons, current: int, log=print) -> pd.DataFrame:
         rows = [r for rs in ex.map(one, jobs) for r in rs]
     log(f"  game logs: {len(rows):,} skater-games for {len(player_ids)} players ({time.time() - t0:.0f}s)")
     df = pd.DataFrame(rows, columns=LOG_COLUMNS)
+    df["team"], df["opp"] = df.team.replace(ABBR), df.opp.replace(ABBR)   # logs cached before abbr() read UTA as is
     df = df[df.team.isin(NHL_TEAMS) & df.opp.isin(NHL_TEAMS)]   # All-Star and international games
     return df.drop_duplicates(["player_id", "event_id"]).sort_values(["date", "event_id"]).reset_index(drop=True)
 
@@ -213,7 +222,7 @@ def injuries(max_age_hours: float = 0.25) -> tuple[list[dict], Optional[str]]:
     for t in js.get("injuries", []):
         for i in t.get("injuries", []):
             a = i.get("athlete") or {}
-            team = (a.get("team") or {}).get("abbreviation")
+            team = abbr((a.get("team") or {}).get("abbreviation"))
             d = i.get("details") or {}
             injury = " ".join(x for x in (d.get("side") if d.get("side") not in (None, "Not Specified") else "", d.get("type"),
                                           d.get("detail") if d.get("detail") not in (None, "Not Specified") else "") if x)
