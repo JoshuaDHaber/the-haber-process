@@ -469,6 +469,9 @@ table.wx-games td.num, table.wx-games th.num { text-align: right; }
 .ev-text { color: var(--good); font-weight: 700; }
 .gt-foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--mut); }
 .gt-go { font-size: 13px; font-weight: 700; color: var(--acc); margin-top: auto; }
+/* games that have started, listed last under their own header */
+.gt-started-sec { margin-top: 24px; } .gt-started-sec:first-child { margin-top: 0; } .gt-started-sec .parlay-h { margin: 0 0 10px; }
+.gt-started { box-shadow: none; }
 
 /* Game overview page */
 /* game page: a header (back, game, book, tabs) that sticks under the top bar; on phones only the tabs stick */

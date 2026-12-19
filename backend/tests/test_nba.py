@@ -331,7 +331,11 @@ def test_nba_games_that_tipped_off_drop_off_the_board(nba_client):
         run = s.query(NbaRun).one()
         run.games = [dict(run.games[0], start=(datetime.utcnow() - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%MZ"))]
         s.commit()
-    assert nba_client.get("/api/nba/meta").json()["games"] == []
+        gid = run.games[0]["game_id"]
+    # the Games page still lists it (last), and its page still shows the pregame projections
+    assert [g["game_id"] for g in nba_client.get("/api/nba/meta").json()["games"]] == [gid]
+    assert nba_client.get("/api/nba/projections", params={"game_id": gid}).json()
+    assert nba_client.get("/api/nba/projections").json() == []
     assert nba_client.get("/api/nba/moneylines").json() == []
     assert nba_client.get("/api/nba/picks", params={"min_ev": -1}).json() == []
 

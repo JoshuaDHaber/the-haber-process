@@ -63,11 +63,12 @@ def _upcoming(run: NhlRun, now: Optional[datetime] = None) -> list[dict]:
 @router.get("/meta", response_model=NhlMeta)
 def meta(request: Request, db: Session = Depends(get_db)):
     run = latest_run(db)
-    upcoming = _upcoming(run) if run else []
-    recs = standings.records("hockey/nhl", run.season, config.NHL_CACHE) if upcoming else {}
+    # every game on the run, started ones too: the Games page lists those last, so their projections stay in view
+    slate = sorted(run.games or [], key=lambda g: g["start"]) if run else []
+    recs = standings.records("hockey/nhl", run.season, config.NHL_CACHE) if slate else {}
     games = [Game(game_id=g["game_id"], label=_label(g["game_id"]), gameday=g["gameday"], gametime=g["gametime"],
                   records={t: recs[t] for t in (g["away"], g["home"]) if t in recs})
-             for g in upcoming]
+             for g in slate]
     fetched = dict(db.execute(select(NhlOddsLine.market, func.max(NhlOddsLine.fetched_at)).group_by(NhlOddsLine.market)).all())
     counts = current_lines(db, NhlOddsLine).groupby("market").size().to_dict()
     return NhlMeta(
@@ -182,7 +183,8 @@ def projections(kind: Optional[NhlKind] = None, game_id: Optional[str] = None, g
     run = latest_run(db)
     if not run:
         return []
-    live = [g["game_id"] for g in _upcoming(run)]
+    # one game's projections stay up after it starts (its page shows them); the slate-wide boards drop it
+    live = [g["game_id"] for g in (run.games or []) if g["game_id"] == game_id] if game_id else [g["game_id"] for g in _upcoming(run)]
     stmt = select(NhlProjection).where(NhlProjection.run_id == run.id, NhlProjection.game_id.in_(live)).order_by(NhlProjection.mu.desc(), NhlProjection.id)
     if kind:
         stmt = stmt.where(NhlProjection.kind == kind)
