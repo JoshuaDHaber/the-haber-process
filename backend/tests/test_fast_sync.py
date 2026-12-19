@@ -74,6 +74,15 @@ def first_tds(stats):
     return pd.DataFrame([dict(player_id=r.player_id, season=r.season, week=r.week, game_id="") for r in out])
 
 
+def q1(stats):
+    """Each player-game's first quarter: a noisy quarter of his yards and catches (play-by-play stand-in)."""
+    rng = np.random.default_rng(6)
+    f = rng.uniform(0.05, 0.45, len(stats))
+    return pd.DataFrame({"player_id": stats.player_id, "season": stats.season, "week": stats.week,
+                         "q1_rush": (stats.rushing_yards * f).round(), "q1_rec": (stats.receiving_yards * f).round(),
+                         "q1_pass": (stats.passing_yards * f).round(), "q1_recs": (stats.receptions * f).round()})
+
+
 @pytest.fixture
 def synthetic(monkeypatch):
     stats, sched = league()
@@ -84,6 +93,7 @@ def synthetic(monkeypatch):
     monkeypatch.setattr(pipeline.data, "load_catches", lambda seasons: catches(stats))
     monkeypatch.setattr(pipeline.data, "load_rushes", lambda seasons: rushes(stats))
     monkeypatch.setattr(pipeline.data, "load_first_tds", lambda seasons: first_tds(stats))
+    monkeypatch.setattr(pipeline.data, "load_q1", lambda seasons: q1(stats))
     monkeypatch.setattr(pipeline.data, "load_injuries", lambda season: pd.DataFrame())
     monkeypatch.setattr(pipeline.data, "load_reserve", lambda season: pd.DataFrame())
     monkeypatch.setattr(pipeline.data, "load_espn_injuries", lambda: (pd.DataFrame(columns=pipeline.data.ESPN_COLUMNS), None))
@@ -102,7 +112,7 @@ def synthetic(monkeypatch):
 def rows(run_id):
     from app.db import Projection
     with SessionLocal() as s:
-        return sorted((p.player_id, p.kind, round(p.mu, 6), round(p.sd, 6), round(p.vol, 6))
+        return sorted((p.player_id, p.kind, round(p.mu, 6), round(p.sd, 6), round(p.vol, 6), p.q1_mu and round(p.q1_mu, 6))
                       for p in s.query(Projection).filter(Projection.run_id == run_id))
 
 
@@ -271,3 +281,42 @@ def test_rows_without_a_qb_cut_store_an_empty_name_not_nan():
     assert pipeline._str_or_empty(float("nan")) == "" and pipeline._str_or_empty(None) == ""
     assert pipeline._str_or_empty("Joe Fagnano") == "Joe Fagnano"
     assert pipeline._float_or_none(float("nan")) is None and pipeline._float_or_none(0.84) == 0.84
+
+
+def test_first_quarter_projections_ride_on_their_markets_rows(synthetic):
+    """rush, rec, pass and recs rows carry a first-quarter projection, its error and the last 5 first quarters; the
+    others (anytime TD, longest reception, ...) don't."""
+    from app.db import Projection
+    rid = pipeline.run_projections(log=lambda m: None)
+    with SessionLocal() as s:
+        ps = s.query(Projection).filter(Projection.run_id == rid).all()
+        assert "share" in str(s.get(Run, rid).variance["_q1"]["summary"])
+    q = [p for p in ps if p.kind in ("rush", "rec", "pass", "recs")]
+    assert q and all(p.q1_mu is not None and 0.05 * p.mu <= p.q1_mu <= 0.6 * p.mu and p.q1_sd > 0 for p in q)
+    assert all(len(p.q1_last5) == 5 for p in q)
+    assert all(p.q1_mu is None and p.q1_last5 is None for p in ps if p.kind not in ("rush", "rec", "pass", "recs"))
+
+
+def test_a_calibration_from_before_first_quarters_is_refit(synthetic):
+    first = pipeline.run_projections(log=lambda m: None)
+    assert pipeline.reusable_calibration(2026) is not None
+    with SessionLocal() as s:
+        run = s.get(Run, first)
+        run.variance = {k: v for k, v in run.variance.items() if k != "_q1"}
+        s.commit()
+    assert pipeline.reusable_calibration(2026) is None
+
+
+def test_without_play_by_play_the_run_goes_out_without_first_quarters(synthetic, monkeypatch):
+    from app.db import Projection
+
+    def fail(seasons):
+        raise OSError("no play-by-play")
+    monkeypatch.setattr(pipeline.data, "load_q1", fail)
+    log = []
+    rid = pipeline.run_projections(log=log.append, full=True)
+    assert any("couldn't fit shares" in m for m in log)
+    with SessionLocal() as s:
+        assert s.query(Projection).filter(Projection.run_id == rid).count() > 0
+        assert s.query(Projection).filter(Projection.run_id == rid, Projection.q1_mu.isnot(None)).count() == 0
+    assert pipeline.reusable_calibration(2026) is not None   # an empty fit still counts: the next run doesn't refit for it

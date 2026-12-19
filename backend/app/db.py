@@ -61,6 +61,10 @@ class Projection(Base):
     dvp_rank: Mapped[int] = mapped_column(Integer, nullable=True)   # 1 = the softest defense for his position and this market
     dvp_n: Mapped[int] = mapped_column(Integer, nullable=True)      # teams ranked
     dvp_slot: Mapped[str] = mapped_column(String(4), nullable=True)  # what was graded: his depth slot ("WR2") or position ("WR")
+    # first quarter (engine/q1.py): projection, typical error and his last 5 first quarters; shown only, never priced
+    q1_mu: Mapped[float] = mapped_column(Float, nullable=True)
+    q1_sd: Mapped[float] = mapped_column(Float, nullable=True)
+    q1_last5: Mapped[list] = mapped_column(JSON, nullable=True)
     run: Mapped[Run] = relationship(back_populates="projections")
 
     __table_args__ = (Index("ix_proj_run_kind", "run_id", "kind"),)
@@ -684,6 +688,7 @@ def ensure_columns(eng) -> bool:
                                  ("projections", "teammate_out", "VARCHAR(160)"), ("projections", "thin", "BOOLEAN"),
                                  ("projections", "qb_adj", "FLOAT"), ("projections", "qb_name", "VARCHAR(80)"),
                                  ("projections", "dvp_slot", "VARCHAR(4)"),
+                                 ("projections", "q1_mu", "FLOAT"), ("projections", "q1_sd", "FLOAT"), ("projections", "q1_last5", "JSON"),
                                  ("nba_projections", "parts", "JSON"), ("users", "favorites", "JSON"),
                                  # bets.tags: a database whose bets table predates tags (an early local one)
                                  ("bets", "tags", "JSON"), ("bets", "description", "VARCHAR(200)"),

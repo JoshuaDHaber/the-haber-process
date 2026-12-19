@@ -45,6 +45,7 @@ import { withTransition } from "./viewTransition";
 import Tick from "./components/Tick";
 import { playKey } from "./priceMemory";
 import CommandSearch, { searchPages } from "./components/CommandSearch";
+import { q1Rows, usePeriod } from "./period";
 
 // keeps the charting library out of the first load; a tab left open across a deploy reloads to the new build
 const PlayerDrawer = lazy(() => importOrReload(() => import("./components/PlayerDrawer")));
@@ -170,6 +171,9 @@ function PublicApp() {
   const injuries = useQuery({ ...slate.injuries, enabled: tab === "injuries" || (onSlate && settingsReady), refetchInterval: 15 * 60_000 });
   const hot = useHotBoard(debounced, tab === "hot");
   const projections = useQuery({ queryKey: ["projections", debounced], queryFn: () => api.projections(debounced), enabled: tab === "projections", placeholderData: (p) => p });
+  // the tiles follow the table's period picker: first-quarter rows in 1st quarter
+  const q1 = usePeriod() === "q1";
+  const projRows = q1 ? q1Rows(projections.data ?? []) : projections.data ?? [];
 
   if (meta.isLoading) return (
     <div className="wrap">
@@ -191,10 +195,10 @@ function PublicApp() {
     : tab === "hot" ? hotTiles(hot.query.data ?? [], (p) => select({ id: p.player_id, kind: p.kind, pick: { side: p.side, line: p.line, book: p.book } }))
     : tab === "games" || tab === "parlays" || tab === "promos" || tab === "admin" || tab === "about" || tab === "account" || tab === "bets" || tab === "injuries" || tab === "spots" || tab === "market" || tab === "compare" ? []
     : tab === "projections"
-      ? (filters.kind === "all" ? (["pass", "rush", "rec", "recs"] as Kind[]).map((k) => (projections.data ?? []).filter((p) => p.kind === k).sort((a, b) => b.mu - a.mu)[0])
-        : [...(projections.data ?? [])].sort((a, b) => b.mu - a.mu).slice(0, 3)).filter(Boolean).map((p) => ({
-        key: `${p.player_id}-${p.kind}`, label: filters.kind === "all" ? `Top ${KIND_LABEL[p.kind]}` : KIND_LABEL[p.kind], name: p.name, meta: `${p.pos} ${p.team} ${matchup(p.opp, p.home)}`,
-        value: <>{fmtProj(p.kind, p.mu)} {!isYesNo(p.kind) && <em>{fmtSd(p.kind, p.sd)}</em>}</>, caption: projCaption(p.kind),
+      ? (filters.kind === "all" ? (["pass", "rush", "rec", "recs"] as Kind[]).map((k) => projRows.filter((p) => p.kind === k).sort((a, b) => b.mu - a.mu)[0])
+        : [...projRows].sort((a, b) => b.mu - a.mu).slice(0, 3)).filter(Boolean).map((p) => ({
+        key: `${p.player_id}-${p.kind}`, label: `${filters.kind === "all" ? "Top " : ""}${q1 ? "1Q " : ""}${KIND_LABEL[p.kind]}`, name: p.name, meta: `${p.pos} ${p.team} ${matchup(p.opp, p.home)}`,
+        value: <>{fmtProj(p.kind, p.mu)} {!isYesNo(p.kind) && <em>{fmtSd(p.kind, p.sd)}</em>}</>, caption: q1 ? `${projCaption(p.kind)} in the 1st quarter` : projCaption(p.kind),
         onClick: () => select({ id: p.player_id, kind: p.kind }),
       }))
       // the moneyline beats a naive baseline but not the market, so it isn't held up as a "best" market
