@@ -340,6 +340,23 @@ def test_nba_games_that_tipped_off_drop_off_the_board(nba_client):
     assert nba_client.get("/api/nba/picks", params={"min_ev": -1}).json() == []
 
 
+def test_nba_a_game_a_later_sync_dropped_stays_on_the_games_page(nba_client):
+    """A sync after tip-off builds a run without the game; the Games page, its projections and its players' drawers keep
+    reading it from the earlier run, with no prices. A game that started yesterday isn't carried."""
+    ago = lambda h: (datetime.utcnow() - timedelta(hours=h)).strftime("%Y-%m-%dT%H:%MZ")
+    with SessionLocal() as s:
+        old = s.query(NbaRun).one()
+        old.games = [dict(old.games[0], start=ago(1)),
+                     dict(old.games[0], game_id="2027_20261019_NY_MIA", gameday="2000-01-01", start=ago(30))]
+        s.add(NbaRun(season=2027, slate=old.slate, backtest={}, variance={}, excluded=[], games=[], teams={}))
+        s.commit()
+    assert [g["game_id"] for g in nba_client.get("/api/nba/meta").json()["games"]] == [GID]
+    assert {p["kind"] for p in nba_client.get("/api/nba/projections", params={"game_id": GID}).json()} == {"pts", "reb", "ast"}
+    assert nba_client.get("/api/nba/projections").json() == []
+    d = nba_client.get("/api/nba/players/p1").json()
+    assert d["name"] == "Star Guard" and len(d["projections"]) == 3 and d["picks"] == []
+
+
 def test_nba_injuries_cover_slate_teams(nba_client):
     rep = nba_client.get("/api/nba/injuries").json()
     [p] = rep["teams"]["BOS"]
