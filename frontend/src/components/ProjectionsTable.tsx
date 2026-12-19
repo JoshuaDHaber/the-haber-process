@@ -1,5 +1,5 @@
 import { IconClock, IconFilterOff } from "@tabler/icons-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Filters, GameWeather, Projection } from "../api";
 import type { League } from "../league";
 import { isYesNo, KIND_LABEL, effText, fmtProj, fmtSd, matchup, signed } from "../format";
@@ -14,6 +14,8 @@ import WeatherNote from "./WeatherNote";
 import MatchupGrade from "./MatchupGrade";
 import { PERIODS, q1Rows, setPeriod, usePeriod } from "../period";
 
+const Q1_KINDS = new Set(["rush", "rec", "pass", "recs"]);
+
 export const THIN_TITLE = "Only a game or two of history (a rookie, or back from IR): a rough guess, shown for reference and never priced";
 
 /** filters: the board's, so an empty board can point at the ones hiding rows (a game page has none).
@@ -23,7 +25,7 @@ function PeriodSeg() {
   const period = usePeriod();
   return (
     <div className="seg small" role="group" aria-label="Period">
-      {PERIODS.map(([p, label]) => <button key={p} className={period === p ? "on" : ""} aria-pressed={period === p} onClick={() => setPeriod(p)}>{label}</button>)}
+      {PERIODS.map(([p, label]) => <button key={p} data-period={p} className={period === p ? "on" : ""} aria-pressed={period === p} onClick={() => setPeriod(p)}>{label}</button>)}
     </div>
   );
 }
@@ -46,18 +48,27 @@ export default function ProjectionsTable({ rows: allRows, onSelect, weather = {}
     <SortTh k={key} label={label} title={title} toggle={toggle} arrow={arrow} sortOf={sortOf} />
   );
   // the filter chips above already clear each filter (and "Clear all"), so the message points there instead of repeating them
+  const dropped = q1 && allRows.some((r) => !Q1_KINDS.has(r.kind));
+  const board = useRef<HTMLDivElement>(null);
+  // the button goes away with the empty state: focus moves to the picker's Full game, not the page
+  const backToGame = <button type="button" className="chip-btn" onClick={() => {
+    setPeriod("game");
+    requestAnimationFrame(() => board.current?.querySelector<HTMLButtonElement>('[data-period="game"]')?.focus());
+  }}>Show full game</button>;
   const head = league === "nfl" && <>
     <PeriodSeg />
+    {/* the rows swap silently otherwise: say which period and how many rows */}
+    <p className="sr-only" role="status">{q1 ? `Showing first-quarter projections, ${rows.length} rows` : "Showing full-game projections"}</p>
     {q1 && rows.length > 0 && <p className="mut board-note">First quarter: each full-game projection times the share his position usually gets in the first quarter, a bigger share for a favorite's passing game.
-      No book lines are fetched for these, so they're for reference and never priced.</p>}
+      No book lines are fetched for these, so they're for reference and never priced.{dropped && " Rush + rec, longest-play and touchdown markets have no first-quarter projection."}</p>}
   </>;
   if (!rows.length) return (
-    <div className="board">
+    <div className="board" ref={board}>
     {head}
     {q1 && allRows.length > 0 ? (
-      allRows.some((r) => r.kind === "rush" || r.kind === "rec" || r.kind === "pass" || r.kind === "recs")
-        ? <EmptyState icon={IconClock} title="No first-quarter projections in this run">They come with the next projections sync. Switch to Full game for this week's numbers.</EmptyState>
-        : <EmptyState icon={IconFilterOff} title="No first-quarter projections for this market">First-quarter projections cover rushing, receiving and passing yards, and receptions.</EmptyState>
+      allRows.some((r) => Q1_KINDS.has(r.kind))
+        ? <EmptyState icon={IconClock} title="No first-quarter projections in this run" action={backToGame}>They come with the next projections sync. Full-game projections are ready now.</EmptyState>
+        : <EmptyState icon={IconFilterOff} title="No first-quarter projections for this market" action={backToGame}>First-quarter projections cover rushing, receiving and passing yards, and receptions.</EmptyState>
     ) : (
     <EmptyState icon={IconFilterOff} title="No projections match these filters">
       {filters && filtersNarrowed(filters) ? "Remove a filter above, or try another market or game." : "Try another market."}
@@ -66,7 +77,7 @@ export default function ProjectionsTable({ rows: allRows, onSelect, weather = {}
     </div>
   );
   return (
-    <div className="board">
+    <div className="board" ref={board}>
     {head}
     <SortBar toggle={toggle} arrow={arrow} options={sortOpts} />
     <div className={`card scroll cards${busy ? " refreshing" : ""}`} aria-busy={busy}>
