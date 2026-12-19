@@ -89,12 +89,14 @@ def bye_week(sched: pd.DataFrame, season: int, team: str) -> Optional[int]:
 ESPN_SEASON_TYPES = {2, 3}   # regular season and playoffs
 
 
-def espn_season(js: dict, team: str, game_id_prefix: str = "") -> tuple[list[dict], Optional[dict], Optional[str]]:
+def espn_season(js: dict, team: str, game_id_prefix: str = "", rename: Optional[dict] = None) -> tuple[list[dict], Optional[dict], Optional[str]]:
     """(finished games oldest first, the next game, the season's label "2026-27") from ESPN's /teams/{team}/schedule.
     A game: date (Eastern), opp, home, pf, pa, ot ("OT", "2OT", "SO": decided after regulation, else None); no lines
     (ESPN's schedule has none for past games). The next game carries the app's game id for it (the scoreboard's rule:
     {season}_{YYYYMMDD}_{away}_{home}, Eastern date, with the league's prefix)."""
     from .nba.espn import _et   # Eastern time from ESPN's UTC stamps
+    rename = rename or {}
+    ab = lambda t: rename.get(t["team"]["abbreviation"], t["team"]["abbreviation"])   # ESPN's code as the app's (NHL: UTA is UTAH)
     games, nxt = [], None
     for e in sorted(js.get("events", []), key=lambda e: e.get("date", "")):
         if int((e.get("seasonType") or {}).get("type") or 0) not in ESPN_SEASON_TYPES:
@@ -107,7 +109,7 @@ def espn_season(js: dict, team: str, game_id_prefix: str = "") -> tuple[list[dic
         side = {t["homeAway"]: t for t in c.get("competitors", [])}
         if "home" not in side or "away" not in side:
             continue
-        home = side["home"]["team"]["abbreviation"] == team
+        home = ab(side["home"]) == team
         me, them = (side["home"], side["away"]) if home else (side["away"], side["home"])
         at = _et(e["date"])
         status = (c.get("status") or {}).get("type") or {}
@@ -115,13 +117,13 @@ def espn_season(js: dict, team: str, game_id_prefix: str = "") -> tuple[list[dic
             score = lambda t: float((t.get("score") or {}).get("value") or 0)
             detail = str(status.get("detail") or status.get("shortDetail") or "")
             ot = detail.split("/", 1)[1].strip() if "/" in detail else None
-            games.append(dict(week=None, date=at.strftime("%Y-%m-%d"), opp=them["team"]["abbreviation"], home=home,
+            games.append(dict(week=None, date=at.strftime("%Y-%m-%d"), opp=ab(them), home=home,
                               pf=score(me), pa=score(them), spread=None, total=None, ats=None, ou=None, ot=ot or None))
         elif nxt is None and status.get("state", "pre") == "pre":
             season = int((e.get("season") or {}).get("year") or at.year)
-            away_t, home_t = side["away"]["team"]["abbreviation"], side["home"]["team"]["abbreviation"]
+            away_t, home_t = ab(side["away"]), ab(side["home"])
             nxt = dict(game_id=f"{game_id_prefix}{season}_{at:%Y%m%d}_{away_t}_{home_t}", week=None, gameday=at.strftime("%Y-%m-%d"),
-                       gametime=at.strftime("%H:%M"), opp=them["team"]["abbreviation"], home=home, spread=None, total=None)
+                       gametime=at.strftime("%H:%M"), opp=ab(them), home=home, spread=None, total=None)
     label = ((js.get("requestedSeason") or js.get("season") or {}).get("displayName"))
     return games, nxt, label
 

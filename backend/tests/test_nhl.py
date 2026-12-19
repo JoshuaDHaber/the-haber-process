@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import bets, main
+from app import teams as teamsm
 from app.db import NhlOddsLine, NhlProjection, NhlRun, SessionLocal
 from app.engine import model as engine_model
 from app.nhl import espn, model, odds
@@ -31,6 +32,28 @@ def test_scoreboard_keeps_nhl_games_with_total_and_moneylines_but_no_puck_line()
     assert g["game_id"] == GID and (g["gameday"], g["gametime"]) == ("2026-12-12", "19:00")
     assert g["spread_line"] is None and g["total"] == 6.5 and (g["home_ml"], g["away_ml"]) == (-140, 120)
     assert espn.split_game_id(GID) == ("20261212", "BOS", "NYR")
+
+
+def test_espns_uta_reads_as_utah_everywhere():
+    """ESPN's teams and rosters say UTAH, its scoreboard, game logs, standings and team schedules say UTA: a Utah game
+    must stay on the slate under the app's code, or it (and every opponent's game against Utah) silently drops."""
+    side = lambda ha, ab: {"homeAway": ha, "team": {"abbreviation": ab, "displayName": ab}}
+    js = {"events": [{"id": "1", "date": "2026-12-19T20:30Z", "season": {"year": 2027, "type": 2},
+                      "competitions": [{"competitors": [side("home", "EDM"), side("away", "UTA")], "status": {"type": {"state": "pre"}}}]}]}
+    [g] = espn.parse_scoreboard(js)
+    assert g["game_id"] == "nhl_2027_20261219_UTAH_EDM" and g["away"] == "UTAH"
+    names = ["goals", "assists", "points", "plusMinus", "penaltyMinutes", "shotsTotal", "powerPlayGoals", "powerPlayAssists",
+             "timeOnIcePerGame"]
+    log = {"names": names, "events": {"9": {"atVs": "@", "gameDate": "2026-12-19T20:30:00.000+00:00", "team": {"abbreviation": "UTA"},
+                                            "opponent": {"abbreviation": "EDM"}, "homeTeamScore": "3", "awayTeamScore": "2"}},
+           "seasonTypes": [{"displayName": "2026-27 Regular Season", "categories": [
+               {"type": "event", "events": [{"eventId": "9", "stats": ["1", "0", "1", "1", "0", "3", "0", "0", "18:00"]}]}]}]}
+    [r] = espn.parse_gamelog(log, "p1")
+    assert (r["team"], r["opp"]) == ("UTAH", "EDM")
+    sched = {"events": [{"date": "2026-12-19T20:30Z", "seasonType": {"type": 2}, "season": {"year": 2027},
+                         "competitions": [{"competitors": [side("home", "EDM"), side("away", "UTA")], "status": {"type": {"state": "pre"}}}]}]}
+    _, nxt, _ = teamsm.espn_season(sched, "UTAH", "nhl_", espn.ABBR)
+    assert nxt["game_id"] == "nhl_2027_20261219_UTAH_EDM" and nxt["home"] is False and nxt["opp"] == "EDM"
 
 
 def test_gamelog_parses_skater_games_and_time_on_ice():

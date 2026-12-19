@@ -65,7 +65,7 @@ def meta(request: Request, db: Session = Depends(get_db)):
     run = latest_run(db)
     # every game on the run, started ones too: the Games page lists those last, so their projections stay in view
     slate = sorted(run.games or [], key=lambda g: g["start"]) if run else []
-    recs = standings.records("hockey/nhl", run.season, config.NHL_CACHE) if slate else {}
+    recs = standings.records("hockey/nhl", run.season, config.NHL_CACHE, espn.ABBR) if slate else {}
     games = [Game(game_id=g["game_id"], label=_label(g["game_id"]), gameday=g["gameday"], gametime=g["gametime"],
                   records={t: recs[t] for t in (g["away"], g["home"]) if t in recs})
              for g in slate]
@@ -529,9 +529,9 @@ def team_detail(team: str, book: Optional[str] = None, db: Session = Depends(get
     run = latest_run(db)
     ids = {t["abbr"]: t["id"] for t in _try(espn.teams, [])}
     js = _try(lambda: espn.get_json(f"{espn.SITE}/teams/{ids.get(team, team.lower())}/schedule", max_age_hours=1), {})
-    games, nxt, label = teamsm.espn_season(js, team, espn.GAME_ID_PREFIX + "_")
+    games, nxt, label = teamsm.espn_season(js, team, espn.GAME_ID_PREFIX + "_", espn.ABBR)
     season = run.season if run else int(label.split("-")[0]) + 1 if label else datetime.utcnow().year
-    recs = _try(lambda: standings.records("hockey/nhl", season, config.NHL_CACHE), {})
+    recs = _try(lambda: standings.records("hockey/nhl", season, config.NHL_CACHE, espn.ABBR), {})
     nxt = teamsm.slate_next(nxt, _upcoming(run) if run else [])
     out = dict(team=team, name=nhl_odds.TEAM_NAMES[team], league="nhl", season=season, season_label=label, games=games,
                streak=teamsm.streak(games), record=recs.get(team) or (teamsm.split_record(games, True) if games else None))
