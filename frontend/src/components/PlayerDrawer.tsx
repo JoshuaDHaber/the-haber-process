@@ -2,7 +2,7 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { TOOLTIP_STYLE } from "../chartTooltip";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Bar, BarChart, CartesianGrid, Cell as BarCell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { api, kindLeague, type Kind } from "../api";
+import { api, kindLeague, type Kind, type Projection } from "../api";
 import { useAuth } from "../auth";
 import { useBetSlip } from "../BetSlipContext";
 import { MAX_FAV_PLAYERS, toggleFavPlayer, useFavorites } from "../favorites";
@@ -25,6 +25,7 @@ import { FavStar } from "./icons";
 import { openSignIn } from "./SignIn";
 import { HitSplits, WhyPanel, baseRateFor } from "./Why";
 import Tick from "./Tick";
+import { usePeriod } from "../period";
 
 interface Props {
   playerId: string; initialKind: Kind;
@@ -49,6 +50,8 @@ export default function PlayerDrawer({ playerId, initialKind, pick, marketWeight
   const slip = useBetSlip();
 
   const proj = data?.projections.find((p) => p.kind === kind);
+  // the projections table's period picker: on 1st quarter, the drawer leads with the first quarter
+  const q1First = usePeriod() === "q1";
   const meta = useQuery({ queryKey: ["meta"], queryFn: api.meta });   // already cached by the page
   const weather = meta.data?.games.find((g) => g.game_id === proj?.game_id)?.weather;
   const wxText = weatherText(weather);
@@ -151,6 +154,7 @@ export default function PlayerDrawer({ playerId, initialKind, pick, marketWeight
             </div>
 
             <div role="tabpanel" aria-label={KIND_LABEL[kind]}>
+            {q1First && <FirstQuarter proj={proj} />}
             {!proj.thin && <Verdict kind={kind} mu={proj.mu} play={play} picked={!!picked} book={book} ctx={ctx} loading={ladder.isLoading} stale={slip.staleSince} onLeave={onClose} />}
 
             <div className="facts">
@@ -179,6 +183,7 @@ export default function PlayerDrawer({ playerId, initialKind, pick, marketWeight
                 : yesNo ? <>Touches <b>{proj.vol.toFixed(1)}</b> · TDs per touch <b>{(proj.eff / Math.max(proj.vol, 0.1)).toFixed(3)}</b></>
                 : <>Std dev <b>{fmtSd(kind, proj.sd)}</b> · {volLabel(kind)} <b>{proj.vol.toFixed(1)}</b> · {effText(kind, proj.eff)[0]} <b>{effText(kind, proj.eff)[1]}</b></>}
             </p>}
+            {!q1First && <FirstQuarter proj={proj} />}
             {!proj.thin && <WhyPanel kind={kind} proj={proj} play={play} curveWeight={boardRow && picked === play ? boardRow.w ?? ladder.data?.w : ladder.data?.w} nba={isPerMinute(kind)}
               form={hitLine != null ? recentForm(hitSplits(allLogs, side, hitLine, { opp: proj.opp, home: proj.home })) : null} />}
 
@@ -244,6 +249,26 @@ export default function PlayerDrawer({ playerId, initialKind, pick, marketWeight
 
 /** An axis label under each bar: the week and the opponent (a dash for a week without a game); NBA dates as they come.
  *  Compact (a phone with a long log): the week number alone, in a smaller size, so neighbours don't run together. */
+/** The first quarter of a rushing, receiving or passing yards or receptions market (backend engine/q1.py): projection,
+ *  typical error, its share of the game and his last 5 first quarters. No book lines, so no price or verdict. */
+function FirstQuarter({ proj }: { proj: Projection }) {
+  if (proj.q1_mu == null || proj.q1_sd == null) return null;
+  const { kind } = proj;
+  const last = proj.q1_last5 ?? [];
+  return (
+    <section className="pd-q1" aria-labelledby="pd-q1-h">
+      <h3 id="pd-q1-h" className="sub-h">First quarter <small className="mut">no book lines, so never priced</small></h3>
+      <div className="facts">
+        <div><span className="mut">1Q projection</span><b>{fmtProj(kind, proj.q1_mu)} {unit(kind)}</b></div>
+        <div><span className="mut">Std dev</span><b>{fmtSd(kind, proj.q1_sd)}</b></div>
+        <div><span className="mut">Share of game</span><b>{proj.mu > 0 ? pct(proj.q1_mu / proj.mu, 0) : "–"}</b></div>
+        <div><span className="mut">Last {last.length || 5} avg</span><b>{last.length ? fmtProj(kind, last.reduce((a, b) => a + b, 0) / last.length) : "–"}</b></div>
+      </div>
+      {last.length > 0 && <p className="model-details mut">Last {last.length} first quarters, oldest first: <b>{last.map((v) => (isCount(kind) ? v.toFixed(0) : fmtProj(kind, v))).join(" · ")}</b></p>}
+    </section>
+  );
+}
+
 function LogTick({ x, y, bar, compact }: { x: number; y: number; bar?: LogBar; compact?: boolean }) {
   if (!bar) return null;
   if (bar.season == null) return <text x={x} y={y + 4} transform={`rotate(-35 ${x} ${y + 4})`} textAnchor="end" fontSize={10} fill="var(--mut)">{bar.tick}</text>;
