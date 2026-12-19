@@ -154,7 +154,11 @@ export default function PlayerDrawer({ playerId, initialKind, pick, marketWeight
             </div>
 
             <div role="tabpanel" aria-label={KIND_LABEL[kind]}>
-            {q1First && <FirstQuarter proj={proj} />}
+            {q1First && proj.q1_mu != null && <>
+              <FirstQuarter proj={proj} />
+              {/* what follows is the full game, priced against the books' lines */}
+              <h3 className="sub-h">Full game <small className="mut">priced against the books' lines</small></h3>
+            </>}
             {!proj.thin && <Verdict kind={kind} mu={proj.mu} play={play} picked={!!picked} book={book} ctx={ctx} loading={ladder.isLoading} stale={slip.staleSince} onLeave={onClose} />}
 
             <div className="facts">
