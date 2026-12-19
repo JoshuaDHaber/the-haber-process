@@ -21,6 +21,7 @@ import TopBar from "./components/TopBar";
 import BetSlip from "./components/BetSlip";
 import Controls from "./components/Controls";
 import Games from "./components/Games";
+import { started } from "./moneyline";
 import GradesCard, { TrackRecord } from "./components/GradesCard";
 import { GameInjuries } from "./components/Injuries";
 import NbaGameOverview from "./components/NbaGameOverview";
@@ -158,8 +159,13 @@ export default function NbaApp({ league = "nba" }: { league?: "nba" | "nhl" }) {
   }, [gameId, meta.data, metaFresh]);
   const dates = useMemo(() => [...new Set((meta.data?.games ?? []).map((g) => g.gameday))].sort(), [meta.data]);
   const today = easternToday();
-  const date = datePick === "all" || (datePick && dates.includes(datePick)) ? datePick : dates.includes(today) ? today : dates[0] ?? "all";
-  const dateGames = useMemo(() => (meta.data?.games ?? []).filter((g) => date === "all" || g.gameday === date), [meta.data, date]);
+  // the Games page keeps a date whose games have all started (they sit at the bottom); the boards move on to the next date still to play
+  const openDates = useMemo(() => [...new Set((meta.data?.games ?? []).filter((g) => !started(g)).map((g) => g.gameday))].sort(), [meta.data]);
+  const follow = tab === "games" || !openDates.length ? dates : openDates;
+  const date = datePick === "all" || (datePick && follow.includes(datePick)) ? datePick : follow.includes(today) ? today : follow[0] ?? "all";
+  // every game on the date, started ones too, for the Games page; the boards get only the games still to start
+  const allDateGames = useMemo(() => (meta.data?.games ?? []).filter((g) => date === "all" || g.gameday === date), [meta.data, date]);
+  const dateGames = useMemo(() => allDateGames.filter((g) => !started(g)), [allDateGames]);
   const pickDate = (d: string) => { setDatePick(d); setParlayGames([]); if (filters.game !== "all") setFilters({ ...filters, game: "all" }); };
   const datedFilters = useMemo(() => ({ ...filters, date: date === "all" ? undefined : date }), [filters, date]);
   const debounced = useDebounced(datedFilters, 250);
@@ -277,16 +283,16 @@ export default function NbaApp({ league = "nba" }: { league?: "nba" | "nhl" }) {
             : tab === "promos" ? <>Promos at <BookSelect inline books={m.books} book={filters.book} allLabel="every book" onChange={(b) => setFilters({ ...filters, book: b })} /></>
             : tab === "parlays" && board.book ? <>Parlays at <BookSelect inline books={m.books} book={board.book} onChange={board.setBook} /></>
             : TITLE[tab]}
-          aside={dates.length > 1 && tab !== "compare" && tab !== "check" && tab !== "about" && tab !== "account" && tab !== "bets" && (
+          aside={follow.length > 1 && tab !== "compare" && tab !== "check" && tab !== "about" && tab !== "account" && tab !== "bets" && (
             <select value={date} onChange={(e) => pickDate(e.target.value)} aria-label="Game date">
-              {dates.map((d) => <option key={d} value={d}>{d === today ? `Today, ${day(d)}` : day(d)}</option>)}
+              {follow.map((d) => <option key={d} value={d}>{d === today ? `Today, ${day(d)}` : day(d)}</option>)}
               <option value="all">All dates</option>
             </select>
           )} />
         <TopTiles tiles={tiles} />
         {/* sections loaded on first open (lazyPages.ts) show a skeleton while their code arrives */}
         <Suspense fallback={<Skeleton kind="cards" label="Loading this page…" />}>
-        {tab === "games" && <Games games={dateGames} picks={slatePicks.data ?? []} moneylines={moneylines.data ?? []} injuries={injuries.data} onOpen={openGame} nextUpdate={nextUpdate} />}
+        {tab === "games" && <Games games={allDateGames} picks={slatePicks.data ?? []} moneylines={moneylines.data ?? []} injuries={injuries.data} onOpen={openGame} nextUpdate={nextUpdate} />}
         {(tab === "picks" || tab === "projections" || tab === "hot") && <Controls filters={filters} onChange={setFilters} games={dateGames} showPickControls={tab === "picks"} allMarkets={tab === "hot" ? "All markets" : undefined} />}
       {tab === "picks" && !!picks.data?.length && <HowToRead />}
         {tab === "picks" && (picks.isLoading ? <Skeleton kind="rows" /> : picks.error && !picks.data ? <LoadError what="best props" retry={picks.refetch} /> :

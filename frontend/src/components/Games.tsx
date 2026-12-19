@@ -18,6 +18,7 @@ import { routeClick } from "./NavLink";
 import { gameTransitionName } from "../viewTransition";
 import Tick from "./Tick";
 import { playKey } from "../priceMemory";
+import { started } from "../moneyline";
 
 interface Props {
   games: Game[];
@@ -41,6 +42,23 @@ function weatherBit(g: Game): ReactNode {
   if (w.indoor) return weatherText(w);
   if (notableWeather(w)) { const { icon, text } = weatherShort(w); return <span className="with-icon"><WeatherIcon name={icon} />{text}</span>; }
   return w.temp != null ? `${Math.round(w.temp)}°F` : null;
+}
+
+/** A tile for a game that has started: its matchup and a way into its pregame projections (its prices are off the board). */
+function StartedTile({ g, onOpen, favs }: { g: Game; onOpen: Props["onOpen"]; favs: string[] }) {
+  const [away, home] = gameTeams(g.game_id);
+  const fav = (team: string) => favs.includes(team) && <span className="gt-fav" title="Your team" aria-label="Your team"><FavStar on size={14} /></span>;
+  return (
+    <a className={`gt gt-started${leagueOfGame(g.game_id) === "nhl" ? " gt-long" : ""}`} style={{ viewTransitionName: gameTransitionName(g.game_id) } as CSSProperties} href={`#game=${encodeURIComponent(g.game_id)}`} onClick={routeClick(() => onOpen(g.game_id))} aria-label={`Open ${g.label}, started`}>
+      <span className="gt-top"><span>{kickoff(g.gameday, g.gametime)}</span><span className="badge">Started</span></span>
+      <span className="gt-match">
+        <span className="gt-team"><TeamLogo team={away} /><span><span className="gt-abbr">{fav(away)}<b>{away}</b>{g.records?.[away] && <span className="gt-rec">{g.records[away].overall}</span>}</span></span></span>
+        <span className="gt-at">@</span>
+        <span className="gt-team home"><span><span className="gt-abbr">{g.records?.[home] && <span className="gt-rec">{g.records[home].overall}</span>}<b>{home}</b>{fav(home)}</span></span><TeamLogo team={home} /></span>
+      </span>
+      <span className="gt-go">Projections →</span>
+    </a>
+  );
 }
 
 function Tile({ g, picks, ml, injuries, onOpen, favs }: { g: Game; picks: Pick[]; ml?: MoneylineGame; injuries?: InjuryReport; onOpen: Props["onOpen"]; favs: string[] }) {
@@ -144,11 +162,19 @@ export default function Games({ games, nextGames = [], nextByes = [], picks, mon
   const byGame = new Map<string, Pick[]>();
   for (const p of [...picks].filter((p) => !p.flagged).sort((x, y) => y.ev - x.ev)) byGame.set(p.game_id, [...(byGame.get(p.game_id) ?? []), p]);
   const mlByGame = new Map(moneylines.map((m) => [m.game_id, m]));
+  // a game that has started drops to the bottom, under its own header, so its projections can be checked as it plays
+  const now = Date.now();
+  const upcoming = games.filter((g) => !started(g, now));
+  const begun = games.filter((g) => started(g, now));
   return (
     <>
-    <section className="gt-grid" aria-label={nba ? "Upcoming games" : "This week's games"}>
-      {favoritesFirst(games, favs).map((g) => <Tile key={g.game_id} g={g} picks={byGame.get(g.game_id) ?? []} ml={mlByGame.get(g.game_id)} injuries={injuries} onOpen={onOpen} favs={favs} />)}
-    </section>
+    {upcoming.length > 0 && <section className="gt-grid" aria-label={nba ? "Upcoming games" : "This week's games"}>
+      {favoritesFirst(upcoming, favs).map((g) => <Tile key={g.game_id} g={g} picks={byGame.get(g.game_id) ?? []} ml={mlByGame.get(g.game_id)} injuries={injuries} onOpen={onOpen} favs={favs} />)}
+    </section>}
+    {begun.length > 0 && <section className="gt-started-sec" aria-labelledby="gt-started-h">
+      <h2 id="gt-started-h" className="parlay-h">Started <small>· {begun.length} · props and prices are off the board; the pregame projections stay up</small></h2>
+      <div className="gt-grid">{favoritesFirst(begun, favs).map((g) => <StartedTile key={g.game_id} g={g} onOpen={onOpen} favs={favs} />)}</div>
+    </section>}
     {games.length < PREVIEW_UNDER && nextGames.length > 0 && <NextWeek games={nextGames} byes={nextByes} />}
     </>
   );

@@ -5,6 +5,7 @@ import { api, type Game, type Kind } from "../api";
 import type { DrawerPick } from "../playerHash";
 import { KIND_SHORT, NBA_MARKET_TABS, NHL_MARKET_TABS, SUB_LABEL, groupOf } from "../format";
 import { getLeague } from "../league";
+import { started } from "../moneyline";
 import { useParlayBoard } from "../useParlayBoard";
 import GameContext from "./GameContext";
 import GamePlayerSearch from "./GamePlayerSearch";
@@ -33,6 +34,8 @@ interface Props {
 
 // the NBA game script is a few lines (no roles table), so it sits on the Overview instead of a tab of its own
 const VIEWS: readonly GameView[] = ["overview", "props", "parlays", "proj", "inj"];
+// once it starts its props, prices and parlays are off the board: the page keeps the pregame projections and injuries
+const STARTED_VIEWS: readonly GameView[] = ["overview", "proj", "inj"];
 const PROPS_SHOWN = 8;
 const OVERVIEW_PROPS = 3;
 const PROJ_SHOWN = 10;
@@ -62,7 +65,8 @@ function KindSeg({ value, onChange }: { value: Kind | "all"; onChange: (k: Kind 
 export default function NbaGameOverview({ game, books, book, onBook, marketWeight, onBack, onSelect }: Props) {
   const id = game.game_id;
   const league = getLeague() === "nhl" ? "nhl" : "nba";
-  const [view, setView] = useGameView(VIEWS);
+  const begun = started(game);
+  const [view, setView] = useGameView(begun ? STARTED_VIEWS : VIEWS);
   const [propKind, setPropKind] = useState<Kind | "all">("all");
   const [projKind, setProjKind] = useState<Kind | "all">(league === "nhl" ? "sog" : "pts");
   const leagueName = league.toUpperCase();
@@ -70,11 +74,11 @@ export default function NbaGameOverview({ game, books, book, onBook, marketWeigh
   const syncs = league === "nhl" ? "10:30 AM, 2:30 PM and 5:30 PM ET" : "10 AM, 2 PM and 6 PM ET";
   const base = { side: "all", game: id, book, q: "", minEv: 0, marketWeight, flagged: false } as const;
 
-  const moneylines = useQuery({ queryKey: ["moneylines", book, marketWeight], queryFn: () => api.moneylines(book, marketWeight) });
+  const moneylines = useQuery({ queryKey: ["moneylines", book, marketWeight], queryFn: () => api.moneylines(book, marketWeight), enabled: !begun });
   const injuries = useQuery({ queryKey: ["injuries"], queryFn: api.injuries, refetchInterval: 15 * 60_000 });
-  const picks = useQuery({ queryKey: ["game-picks", id, propKind, book, marketWeight], queryFn: () => api.picks({ ...base, kind: propKind }, 300), placeholderData: (p) => p });
+  const picks = useQuery({ queryKey: ["game-picks", id, propKind, book, marketWeight], queryFn: () => api.picks({ ...base, kind: propKind }, 300), placeholderData: (p) => p, enabled: !begun });
   // every priced play for the game, for the Overview and the rundown (the same cache entry as the props table on "All")
-  const allPicks = useQuery({ queryKey: ["game-picks", id, "all", book, marketWeight], queryFn: () => api.picks({ ...base, kind: "all" }, 300), enabled: propKind !== "all" });
+  const allPicks = useQuery({ queryKey: ["game-picks", id, "all", book, marketWeight], queryFn: () => api.picks({ ...base, kind: "all" }, 300), enabled: !begun && propKind !== "all" });
   const every = propKind === "all" ? picks : allPicks;
   const projections = useQuery({ queryKey: ["game-projections", id, projKind], queryFn: () => api.projections({ ...base, kind: projKind }), placeholderData: (p) => p });
   // every stat for the game, for the player search (same cache entry as the projections table on "All")
@@ -82,7 +86,7 @@ export default function NbaGameOverview({ game, books, book, onBook, marketWeigh
 
   const chosen = useMemo(() => [id], [id]);
   // parlays need one book; with "all books" they fall back to the board's own default
-  const board = useParlayBoard(books, chosen, true, book === "all" ? undefined : book);
+  const board = useParlayBoard(books, chosen, !begun, book === "all" ? undefined : book);
   const parlayCount = board.parlays.length + board.ladders.length + board.starterParlays.length;
   const top = topParlay([board.parlays, board.ladders, board.starterParlays]);
   const ml = moneylines.data?.find((g) => g.game_id === id);
@@ -92,11 +96,24 @@ export default function NbaGameOverview({ game, books, book, onBook, marketWeigh
 
   return (
     <div className="stack go">
-      <GameHeader game={game} books={books} book={book} onBook={onBook} onBack={onBack} views={VIEWS} view={view} onView={setView}
-        counts={{ props: every.data?.length, parlays: board.loading ? undefined : parlayCount }} />
+      <GameHeader game={game} books={books} book={book} onBook={onBook} onBack={onBack} views={begun ? STARTED_VIEWS : VIEWS} view={view} onView={setView}
+        counts={begun ? undefined : { props: every.data?.length, parlays: board.loading ? undefined : parlayCount }} />
 
       <GamePanel view={view}>
-      {view === "overview" && <>
+      {view === "overview" && begun && <>
+        <p className="mut board-note">This game has started, so its props, prices and parlays are off the board. These are the model's pregame projections, to check against how it's going.</p>
+        <GamePlayerSearch rows={roster.data ?? []} onSelect={onSelect} />
+        <OverviewBlock title="Projections" sub="pregame, highest first" more="All projections" onMore={() => setView("proj")}>
+          <KindSeg value={projKind} onChange={setProjKind} />
+          {projections.isLoading ? <Skeleton kind="rows" count={PROJ_SHOWN} label="Loading this game's projections…" /> : projections.error && !projections.data ? <LoadError compact what="this game's projections" retry={projections.refetch} /> :
+            <ProjectionsTable key={projKind} league={league} rows={projections.data ?? []} busy={projections.isPlaceholderData} limit={PROJ_SHOWN} onSelect={(p) => onSelect(p.player_id, p.kind)} />}
+        </OverviewBlock>
+        <OverviewBlock title="Key injuries" sub={`${keyWho()} who were out or in doubt`} more="Full report" onMore={() => setView("inj")}>
+          {injuries.isLoading ? <Skeleton kind="cards" count={1} label="Loading the injury report…" /> : injuries.error || !injuries.data ? <LoadError compact what="the injury report" retry={injuries.refetch} /> :
+            <KeyInjuries game={game} report={injuries.data} onSelect={onSelect} />}
+        </OverviewBlock>
+      </>}
+      {view === "overview" && !begun && <>
         <GamePlayerSearch rows={roster.data ?? []} onSelect={onSelect} />
         {ml ? (ml.blowout ? <div className="go-top"><MoneylineCard g={ml} records={game.records} /><BlowoutCard g={ml} /></div> : <MoneylineCard g={ml} records={game.records} />)
           : moneylines.isLoading ? <Skeleton kind="card" label="Loading win chances…" /> : moneylines.error && !moneylines.data ? <LoadError compact what="win chances" retry={moneylines.refetch} /> : <EmptyState icon={IconClock} compact title="No win chances for this game yet">{checkBack()}</EmptyState>}
