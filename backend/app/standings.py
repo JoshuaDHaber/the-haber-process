@@ -6,7 +6,7 @@ from typing import Optional
 
 from .nba import espn
 
-URL = "https://site.api.espn.com/apis/v2/sports/{sport}/standings?season={season}"
+URL = "https://site.web.api.espn.com/apis/v2/sports/{sport}/standings?season={season}"
 # re-read every half hour: a record changes at most once a day
 MAX_AGE_HOURS = 0.5
 

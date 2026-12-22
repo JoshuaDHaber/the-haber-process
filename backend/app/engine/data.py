@@ -301,7 +301,7 @@ def load_espn_ids(season):
     return {str(int(e)) if isinstance(e, float) else str(e): g for e, g in zip(r.espn_id, r.gsis_id)}
 
 
-ESPN_INJURIES = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/injuries"
+ESPN_INJURIES = "https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/injuries"
 ESPN_COLUMNS = ["espn_id", "name", "team", "pos", "status", "injury", "comment", "return_date", "updated"]
 # ESPN's abbreviations that differ from nflverse's
 ESPN_TEAMS = {"WSH": "WAS", "LAR": "LA"}

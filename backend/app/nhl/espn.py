@@ -20,7 +20,9 @@ from ..nba import espn as nba_espn
 from ..nba.espn import _athlete_id, _et, _num, season_for, today_et  # noqa: F401  (the same in both leagues)
 from .odds import TEAM_NAMES
 
-SITE = "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl"
+# site.web.api.espn.com, not site.api.espn.com: since 2026-12-22 ESPN's CDN refuses the production host's IP on
+# site.api, while site.web serves the same /apis/site/v2 paths
+SITE = "https://site.web.api.espn.com/apis/site/v2/sports/hockey/nhl"
 WEB = "https://site.web.api.espn.com/apis/common/v3/sports/hockey/nhl"
 GAME_TYPES = {2, 3}   # regular season and playoffs (not the preseason or the All-Star game)
 NHL_TEAMS = set(TEAM_NAMES)
