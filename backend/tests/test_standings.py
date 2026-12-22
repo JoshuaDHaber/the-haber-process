@@ -22,7 +22,7 @@ def test_records_are_cached_on_disk_and_survive_a_failed_fetch(tmp_path, monkeyp
     calls = []
     monkeypatch.setattr(standings, "_download", lambda url: calls.append(url) or JS)
     assert standings.records("football/nfl", 2026, str(tmp_path))["KC"]["overall"] == "5-1-1"
-    assert calls == ["https://site.api.espn.com/apis/v2/sports/football/nfl/standings?season=2026"]
+    assert calls == ["https://site.web.api.espn.com/apis/v2/sports/football/nfl/standings?season=2026"]
 
     def down(url):
         raise standings.espn.requests.ConnectionError("down")

@@ -21,7 +21,9 @@ import requests
 from .. import config
 from .odds import TEAM_NAMES
 
-SITE = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
+# site.web.api.espn.com, not site.api.espn.com: since 2026-12-22 ESPN's CDN refuses the production host's IP on
+# site.api, while site.web serves the same /apis/site/v2 paths
+SITE = "https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba"
 WEB = "https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba"
 ET = ZoneInfo("America/New_York")
 # ESPN season types that count: regular season, playoffs, play-in (preseason and the All-Star game don't)
