@@ -4,7 +4,7 @@ import math
 import os
 import threading
 import weakref
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, create_engine, event, false
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
@@ -780,7 +780,12 @@ def current_lines(session, table=None):
     """The newest quotes, as a DataFrame in the shape engine.picks expects (table: OddsLine, or NbaOddsLine).
 
     Newest per market AND game, so lines fetched for different games at different times (Thursday's game first,
-    the Sunday slate later) all stay visible. Rows from before game_id existed are grouped per market."""
+    the Sunday slate later) all stay visible. Rows from before game_id existed are grouped per market.
+
+    Only games whose newest quotes are within LINES_WINDOW of the table's newest fetch: everything that reads this
+    prices upcoming games (and today's, which the Games page keeps after they start), and the tables keep every line
+    ever fetched (the NBA's grows ~4,500 rows a day). Measured from the newest fetch, not the clock, so the offseason
+    still shows the last slate."""
     import pandas as pd
     from sqlalchemy import func, select
     table = table or OddsLine
@@ -796,7 +801,11 @@ def current_lines(session, table=None):
     # of the web process's memory, most of which it never handed back.
     cols = ["player", "market", "line", "over_odds", "under_odds", "book", "over_link", "under_link", "event_link",
             "game_id", "fetched_at"]
-    rows = session.execute(select(*(getattr(table, c) for c in cols)).order_by(table.id)).all()   # id order, as SQLite gave it: ties break the same way on Postgres
+    q = select(*(getattr(table, c) for c in cols)).order_by(table.id)   # id order, as SQLite gave it: ties break the same way on Postgres
+    if version[3] is not None:
+        # a game inside the window has its newest rows inside it too, so filtering first keeps the result exact
+        q = q.where(table.fetched_at >= version[3] - LINES_WINDOW)
+    rows = session.execute(q).all()
     newest = {}
     for r in rows:
         k = (r.market, r.game_id)
@@ -834,6 +843,7 @@ def player_quotes(session, market: str, key: str, game_id, table=None):
     return lines.iloc[rows if rows is not None else []]
 
 
+LINES_WINDOW = timedelta(days=14)   # longer than any gap between a game's first and last odds pull
 _LINES_CACHE = weakref.WeakKeyDictionary()   # engine -> {table name: (version, current lines)}
 _INDEX_LOCK = threading.Lock()
 
