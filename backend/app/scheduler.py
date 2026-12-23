@@ -237,6 +237,7 @@ def _work(odds_mode: str, full: bool, league, run_model: bool, steps: int, updat
             if res.get("skipped_for_credits") or res.get("failed"):
                 status = "partial"
         _snapshot(log, league)
+        _archive(log, league)
     except Exception as e:  # surfaced to the UI and the run log
         status, error = "error", odds_api.redact(f"{type(e).__name__}: {e}")
         log(traceback.format_exc(limit=3))
@@ -292,6 +293,16 @@ def _snapshot(log, league="nfl") -> None:
             log(f"Logged {n} {'' if league == 'nfl' else league.upper() + ' '}picks for grading")
     except Exception as e:   # noqa: BLE001
         log(f"  couldn't log picks for grading ({type(e).__name__}: {e})")
+
+
+def _archive(log, league: str) -> None:
+    """Move the league's old odds rows out of Postgres (app/archive.py), at most once a day. Never fails the sync: if
+    it can't, the rows stay where they are for tomorrow's try."""
+    try:
+        from . import archive
+        archive.run(league, log=log)
+    except Exception as e:   # noqa: BLE001
+        log(f"  couldn't archive old odds ({type(e).__name__}: {e})")
 
 
 def _odds_summary(res: dict) -> str:

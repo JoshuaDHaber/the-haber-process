@@ -53,6 +53,10 @@ NHL_CACHE = os.environ.get("NHL_CACHE") or os.path.join(os.path.dirname(NBA_CACH
 AUTO_SYNC = lambda: os.environ.get("AUTO_SYNC", "1" if os.environ.get("RAILWAY_ENVIRONMENT_NAME") else "0") == "1"
 # sync jobs run in a child process that frees their memory on exit (app/scheduler.py); tests run them in-process
 SYNC_SUBPROCESS = lambda: os.environ.get("SYNC_SUBPROCESS", "1") != "0"
+# Old odds rows leave Postgres for compressed files (app/archive.py): an S3 bucket (a Railway bucket in production; the
+# endpoint and keys come from boto3's standard AWS_* variables), or a local folder. Neither set: nothing is archived.
+ARCHIVE_BUCKET = lambda: os.environ.get("ARCHIVE_BUCKET", "")
+ARCHIVE_DIR = lambda: os.environ.get("ARCHIVE_DIR", "")
 # odds fetches stop before a key drops under this many credits; a sync then switches to the spare key, and the admin page says which key to rotate
 ODDS_CREDIT_FLOOR = lambda: int(os.environ.get("ODDS_CREDIT_FLOOR", "10"))
 # Accounts (app/auth.py). PUBLIC_URL builds emailed links and Google's redirect; the Host header is never trusted for them.
