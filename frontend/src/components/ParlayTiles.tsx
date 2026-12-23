@@ -12,7 +12,7 @@ import { Star } from "./icons";
 import Info from "./Info";
 import SideLabel from "./SideLabel";
 import { PickAvatar } from "./TeamLogo";
-import EmptyState from "./EmptyState";
+import EmptyState, { LoadError } from "./EmptyState";
 import Skeleton from "./Skeleton";
 
 const STAKE = 10;
@@ -25,8 +25,8 @@ type OnSelect = (id: string, kind: Kind, pick?: DrawerPick) => void;
 
 /** The odds that break even on the hit chance: what a same-game parlay has to pay to be worth it. */
 const fairOdds = (p: Parlay) => toAmerican(1 / Math.max(p.prob, 1e-6));
-/** "about 1 in 3" */
-const oneIn = (prob: number) => `about 1 in ${Math.max(1, Math.round(1 / Math.max(prob, 1e-6)))}`;
+/** "about 1 in 3", or "about 6 in 10" for a parlay likelier than not, which 1 in 2 would undersell */
+const oneIn = (prob: number) => prob >= 0.55 ? `about ${Math.min(9, Math.round(prob * 10))} in 10` : `about 1 in ${Math.max(1, Math.round(1 / Math.max(prob, 1e-6)))}`;
 /** A tile the model expects to lose money on (a same-game parlay is priced by the book, so it has no EV of its own here). */
 const losing = (p: Parlay) => !p.sameGame && p.ev < 0;
 const tileId = (p: Parlay) => `parlay-${p.key}`;
@@ -212,6 +212,8 @@ interface Props {
   parlays: Parlay[]; tdParlays: Parlay[]; ladders: Parlay[]; altProps: ParlayLeg[]; laddersLoading: boolean;
   /** Longer-priced parlays of the biggest roles' overs (parlays.ts buildStarterParlays), and whether their ladders are still loading. */
   starterParlays: Parlay[]; startersLoading: boolean;
+  /** Some players' lines didn't load, so the ladders (or starters) were built without them; retryLines fetches those again. */
+  laddersFailed: boolean; startersFailed: boolean; retryLines: () => Promise<{ error: unknown }>;
   /** Likely-play parlays per book, and a way to switch book, so an empty section can point at a book that has some. */
   parlayCounts?: Record<string, number>;
   onBook?: (b: string) => void;
@@ -235,20 +237,21 @@ const Row = ({ tiles, onSelect, label }: { tiles: Parlay[]; onSelect?: OnSelect;
 };
 
 /** Recommended parlays at one sportsbook: tiles of high-probability plays, then ladder-style tiles, each with the combined odds. */
-export default function ParlayTiles({ book, games, selectedGames, onGames, parlays, tdParlays, ladders, altProps, laddersLoading, starterParlays, startersLoading, parlayCounts, onBook, onSelect, quietEmpty = false }: Props) {
+export default function ParlayTiles({ book, games, selectedGames, onGames, parlays, tdParlays, ladders, altProps, laddersLoading, starterParlays, startersLoading, laddersFailed, startersFailed, retryLines, parlayCounts, onBook, onSelect, quietEmpty = false }: Props) {
   const nba = getLeague() !== "nfl";   // a daily league: no touchdowns
+  const fewest = getLeague() === "nba" ? "two" : "three";   // legs in the shortest likely-play tile (the NBA has a 2-leg)
   const all = [...parlays, ...tdParlays, ...ladders, ...starterParlays];
   const likeliest = all.reduce<Parlay | null>((b, p) => (!b || p.prob > b.prob ? p : b), null);
   const rows = ladderRows(ladders, nba);
   const empties = quietEmpty ? ([
     !parlays.length && "likely plays", !nba && !tdParlays.length && "touchdown parlays",
-    !ladders.length && !laddersLoading && "ladders", !starterParlays.length && !startersLoading && "starter parlays",
+    !ladders.length && !laddersLoading && !laddersFailed && "ladders", !starterParlays.length && !startersLoading && !startersFailed && "starter parlays",
   ].filter(Boolean) as string[]) : [];
   const shows = (label: string) => !empties.includes(label);
   const at = book ?? "this sportsbook";
-  if (quietEmpty && !all.length && !laddersLoading && !startersLoading && !altProps.length) return (
+  if (quietEmpty && !all.length && !laddersLoading && !startersLoading && !laddersFailed && !startersFailed && !altProps.length) return (
     <EmptyState compact title={`No parlays at ${at} for this game yet`}>
-      Likely plays need three high-probability props from different players, and ladders and starters need alternate lines {at} links to.
+      Likely plays need {fewest} high-probability props from different players, and ladders and starters need alternate lines {at} links to.
       Books post more as {nba ? "game time" : "kickoff"} nears{book ? ", and another book may have some" : ""}.
     </EmptyState>
   );
@@ -261,7 +264,7 @@ export default function ParlayTiles({ book, games, selectedGames, onGames, parla
           {onGames && selectedGames.length > 0 && <> Built from <b>{selectedGames.length} of {games.length}</b> games.</>}
         </p>
       )}
-      {likeliest && <p className="parlay-warn">Parlays multiply misses: the likeliest one here hits {oneIn(likeliest.prob)}. Expect most to lose.</p>}
+      {likeliest && <p className="parlay-warn">Parlays multiply misses: the likeliest one here hits {oneIn(likeliest.prob)}. Expect most {likeliest.prob >= 0.55 ? "of the others " : ""}to lose.</p>}
 
       <Compare sections={[
         { id: "parlays-likely", label: "Likely plays", tiles: parlays },
@@ -275,7 +278,7 @@ export default function ParlayTiles({ book, games, selectedGames, onGames, parla
       {parlays.length
         ? <Row tiles={parlays} onSelect={onSelect} label="Recommended parlays" />
         : <EmptyState compact title={`Not enough likely plays at ${book ?? "one sportsbook"} to build one`} action={<TryBook book={book} counts={parlayCounts} onBook={onBook} />}>
-            These need at least three high-probability plays from different players{selectedGames.length === 1 ? " in this game" : selectedGames.length ? " in the selected games" : ""}.
+            These need at least {fewest} high-probability plays from different players{selectedGames.length === 1 ? " in this game" : selectedGames.length ? " in the selected games" : ""}.
           </EmptyState>}
       </>}
 
@@ -289,7 +292,7 @@ export default function ParlayTiles({ book, games, selectedGames, onGames, parla
       </>}
 
       {shows("ladders") && <>
-      <h2 className="parlay-h" id="parlays-ladders">Ladders <Info term="ladder" /></h2>
+      <h2 className="parlay-h" id="parlays-ladders">Ladders <Info term={getLeague() === "nba" ? "ladderNba" : "ladder"} /></h2>
       {ladders.length
         ? rows.map((row) => (
           <section key={row.key} aria-label={`${row.label} ladders`}>
@@ -297,16 +300,22 @@ export default function ParlayTiles({ book, games, selectedGames, onGames, parla
             <Row tiles={row.tiles} onSelect={onSelect} label={`${row.label} ladders`} />
           </section>))
         : laddersLoading ? <Skeleton kind="tiles" label="Loading alternate lines…" />
+        : laddersFailed ? <LoadError compact what="ladders" retry={retryLines} />
         : <EmptyState compact title={`No ladders at ${book ?? "this sportsbook"} between +100 and +300`}>
             Ladders need alternate lines with betslip links. {nba ? `${getLeague().toUpperCase()} alternate lines come with the day-of props syncs, and not` : "Not"} every book links them, so another book may have some.
           </EmptyState>}
       </>}
+
+      {ladders.length > 0 && laddersFailed && (
+        <p className="mut board-note" role="status">Some players' lines didn't load, so these ladders are built without them. <button type="button" className="link" onClick={() => void retryLines()}>Try again</button></p>
+      )}
 
       {shows("starter parlays") && <>
       <h2 className="parlay-h" id="parlays-starters">Starters <Info term="starters" /></h2>
       {starterParlays.length
         ? <Row tiles={starterParlays} onSelect={onSelect} label="Starter parlays" />
         : startersLoading ? <Skeleton kind="tiles" label="Loading alternate lines…" />
+        : startersFailed ? <LoadError compact what="starter parlays" retry={retryLines} />
         : <EmptyState compact title={`Not enough starters' lines at ${book ?? "this sportsbook"} to build one${selectedGames.length === 1 ? " for this game" : ""}`}>
             These need at least four players with an over priced -200 or longer that {book ?? "the book"} links to. {selectedGames.length ? "Adding games, or another book, may" : "Another book may"} turn some up.
           </EmptyState>}

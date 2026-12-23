@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { api, type Filters } from "./api";
 import { getLeague } from "./league";
 import { moneylinePicks } from "./moneyline";
-import { buildBalancedLadders, buildLadderParlays, buildStarterParlays, starterTargets, buildTdParlays, buildThreesLadders, defaultBook, filterGames, ladderProps, ladderTargets, LADDER_PLAYERS_PER_TEAM, moneylineRungs, parlaysByBook, THREES_CANDIDATES, type ParlayLeg } from "./parlays";
+import { buildBalancedLadders, buildLadderParlays, buildStarterParlays, starterTargets, buildTdParlays, buildThreesLadders, defaultBook, filterGames, ladderPlayRungs, ladderPlayTargets, ladderProps, ladderTargets, LADDER_PLAYERS_PER_TEAM, moneylineRungs, parlaysByBook, THREES_CANDIDATES, type ParlayLeg } from "./parlays";
 import { usePref } from "./prefs";
 
 // Parlays rank by win probability, not EV, so they price every play (any EV) at the default market weight
@@ -64,10 +64,22 @@ export function useParlayBoard(books: string[], chosenGames: string[], enabled: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [targets, ladderStamp]);
   const mlRungs = useMemo(() => activeBook ? moneylineRungs(gamePicks[activeBook] ?? [], activeBook) : [], [activeBook, gamePicks]);
-  const ladderParlays = useMemo(() => activeBook ? buildLadderParlays(ladderEntries, activeBook, corr, mlRungs) : [], [activeBook, ladderEntries, corr, mlRungs]);
+  // NBA: the likeliest main-line plays of either side can be ladder legs too; their ladders are pulled for the betslip links
+  const playTargets = useMemo(() => ladderPlayTargets(activeBook ? gamePicks[activeBook] ?? [] : []), [activeBook, gamePicks]);
+  const playQueries = useQueries({
+    queries: playTargets.map((t) => ({ queryKey: ["ladder", t.player_id, t.kind, 0], queryFn: () => api.lines(t.player_id, t.kind, 0), enabled })),
+  });
+  const playStamp = playQueries.map((q) => q.dataUpdatedAt).join();
+  const playRungs = useMemo(() => activeBook ? ladderPlayRungs(playTargets.map((base, i) => ({ base, ladder: playQueries[i]?.data })), activeBook) : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeBook, playTargets, playStamp]);
+  // those plays lead the likely tiles, so a ladder shares at most one player with each of them where it can
+  const likelyTiles = useMemo(() => (playRungs.length && activeBook ? byBook[activeBook] ?? [] : []), [playRungs, activeBook, byBook]);
+  const ladderParlays = useMemo(() => activeBook ? buildLadderParlays(ladderEntries, activeBook, corr, mlRungs, playRungs, likelyTiles) : [],
+    [activeBook, ladderEntries, corr, mlRungs, playRungs, likelyTiles]);
   // with games chosen, one more ladder per game that uses both teams
-  const balancedLadders = useMemo(() => activeBook ? buildBalancedLadders(ladderEntries, activeBook, chosenGames.slice(0, 4), ladderParlays, corr, mlRungs) : [],
-    [activeBook, ladderEntries, chosenGames, ladderParlays, corr, mlRungs]);
+  const balancedLadders = useMemo(() => activeBook ? buildBalancedLadders(ladderEntries, activeBook, chosenGames.slice(0, 4), [...likelyTiles, ...ladderParlays], corr, mlRungs, playRungs) : [],
+    [activeBook, ladderEntries, chosenGames, likelyTiles, ladderParlays, corr, mlRungs, playRungs]);
   // NBA: threes-only ladders from the likeliest threes overs (their ladders share the cache with the ones above)
   const threesTargets = useMemo(() => (!hasTd && activeBook ? ladderTargets(gamePicks[activeBook] ?? [], THREES_CANDIDATES, LADDER_PLAYERS_PER_TEAM, ["threes"]) : []),
     [hasTd, activeBook, gamePicks]);
@@ -99,11 +111,19 @@ export function useParlayBoard(books: string[], chosenGames: string[], enabled: 
   // how many likely-play parlays each book has, so an empty book can point at one that isn't
   const parlayCounts = useMemo(() => Object.fromEntries(Object.entries(byBook).map(([b, ps]) => [b, ps.length])), [byBook]);
 
+  // tiles wait for every ladder they search, or they'd show moneyline-only parlays first and swap under the reader's finger
+  const laddersLoading = [...ladderQueries, ...playQueries, ...threesQueries].some((q) => q.isLoading);
+  const startersLoading = starterQueries.some((q) => q.isLoading);
+  // players whose lines didn't load: the tiles are built without them, so the page says so and offers to try again
+  const lost = (qs: typeof ladderQueries) => qs.filter((q) => q.error && !q.data);
+  const lostLadders = lost([...ladderQueries, ...playQueries, ...threesQueries]), lostStarters = lost(starterQueries);
+  const retryLines = () => Promise.all([...lostLadders, ...lostStarters].map((q) => q.refetch())).then((rs) => ({ error: rs.find((r) => r.error)?.error ?? null }));
+
   return {
     // pickedBook: only a book the visitor chose (or a link carried), which is what goes in the address; a default left there
     // would beat their saved sportsbook on the next visit
-    parlayCounts, loading, failed, retry, book: activeBook, pickedBook: book && books.includes(book) ? book : null, setBook, parlays: (activeBook && byBook[activeBook]) || [], tdParlays, ladders, altProps,
-    laddersLoading: ladderQueries.some((q) => q.isLoading) || threesQueries.some((q) => q.isLoading),
-    starterParlays, startersLoading: starterQueries.some((q) => q.isLoading),
+    parlayCounts, loading, failed, retry, book: activeBook, pickedBook: book && books.includes(book) ? book : null, setBook, parlays: (activeBook && byBook[activeBook]) || [], tdParlays, altProps,
+    ladders: laddersLoading ? [] : ladders, laddersLoading, starterParlays: startersLoading ? [] : starterParlays, startersLoading,
+    laddersFailed: lostLadders.length > 0, startersFailed: lostStarters.length > 0, retryLines,
   };
 }

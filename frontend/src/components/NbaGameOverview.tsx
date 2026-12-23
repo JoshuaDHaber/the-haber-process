@@ -154,7 +154,8 @@ export default function NbaGameOverview({ game, books, book, onBook, marketWeigh
           <h2 className="parlay-h">Parlays <small>built from this game only</small></h2>
           {board.loading ? <Skeleton kind="cards" /> : board.failed ? <LoadError compact what="parlays" retry={board.retry} /> :
             <ParlayTiles book={board.book} games={[game]} selectedGames={chosen} parlays={board.parlays} quietEmpty
-              tdParlays={board.tdParlays} ladders={board.ladders} altProps={board.altProps} laddersLoading={board.laddersLoading} starterParlays={board.starterParlays} startersLoading={board.startersLoading} onSelect={onSelect} />}
+              tdParlays={board.tdParlays} ladders={board.ladders} altProps={board.altProps} laddersLoading={board.laddersLoading} starterParlays={board.starterParlays} startersLoading={board.startersLoading}
+              laddersFailed={board.laddersFailed} startersFailed={board.startersFailed} retryLines={board.retryLines} onSelect={onSelect} />}
         </section>
       )}
 
