@@ -304,7 +304,8 @@ export default function NbaApp({ league = "nba" }: { league?: "nba" | "nhl" }) {
           : <TokenBoard book={debounced.book} marketWeight={debounced.marketWeight} gameIds={dateGames.map((g) => g.game_id)} pills={promoPills} nextUpdate={nextUpdate} />)}
         {tab === "parlays" && (board.loading ? <Skeleton kind="cards" /> : board.failed ? <LoadError what="parlays" retry={board.retry} /> :
           <ParlayTiles book={board.book} parlayCounts={board.parlayCounts} onBook={board.setBook} games={dateGames} selectedGames={chosenGames} onGames={setParlayGames} parlays={board.parlays}
-            tdParlays={board.tdParlays} ladders={board.ladders} altProps={board.altProps} laddersLoading={board.laddersLoading} starterParlays={board.starterParlays} startersLoading={board.startersLoading} onSelect={select} />)}
+            tdParlays={board.tdParlays} ladders={board.ladders} altProps={board.altProps} laddersLoading={board.laddersLoading} starterParlays={board.starterParlays} startersLoading={board.startersLoading}
+              laddersFailed={board.laddersFailed} startersFailed={board.startersFailed} retryLines={board.retryLines} onSelect={select} />)}
         {tab === "injuries" && (injuries.isLoading ? <Skeleton kind="cards" count={2} /> : injuries.error || !injuries.data ? <LoadError what="the injury report" retry={injuries.refetch} /> :
           <NbaInjuries report={injuries.data} games={dateGames} onSelect={select} start={info.start} reserve={league === "nhl"} />)}
         {tab === "spots" && <SoftSpots league={league} games={dateGames} onSelect={(id, kind) => select(id, kind)} />}

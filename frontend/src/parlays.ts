@@ -78,20 +78,32 @@ export function priceParlay(legs: Pick[], corr?: CorrTable): Omit<Parlay, "key" 
 const byProb = (a: Pick, b: Pick) => b.prob - a.prob || b.ev - a.ev;
 const byEv = (a: Pick, b: Pick) => b.ev - a.ev || b.prob - a.prob;
 
+/** The rules below that were tuned on a replay of the NBA's own slates (52 of them, Oct 26 to Dec 21, 2026, both FanDuel and
+ *  DraftKings, graded against the box scores). The NFL and NHL keep theirs until they've been replayed too. */
+const nbaRules = () => getLeague() === "nba";
+/** NBA: the market's own chance a "Best value" leg needs, so the tile isn't built from the plays the books disagree with most. */
+export const VALUE_MIN_MKT = 0.6;
+
 /** The recommended parlays. `picks` must all be quotes from one sportsbook. A tile is dropped when there aren't enough eligible legs or it repeats an earlier tile. */
 export function recommendParlays(picks: Pick[], corr?: CorrTable): Parlay[] {
   const pool = candidates(picks);
   // each 3-leg tile shares at most one player with the ones before it, so they're different bets; the 5-leg openly extends the first
+  const nba = nbaRules();
   const likeliest = onePerPlayer([...pool].sort(byProb), 3);
-  const value = onePerPlayer([...pool].sort(byEv), 3, [likeliest]);
+  const two = nba ? likeliest.slice(0, 2) : [];
+  const value = onePerPlayer(pool.filter((p) => !nba || p.p_mkt >= VALUE_MIN_MKT).sort(byEv), 3, [likeliest]);
   // a moneyline is stored as an "over" (the team wins), but it isn't one
   const overs = onePerPlayer(pool.filter((p) => p.side === "Over" && p.kind !== "ml").sort(byProb), 3, [likeliest, value].filter((l) => l.length === 3));
   const five = onePerPlayer([...pool].sort(byProb), 5);
   const extendsFirst = likeliest.length === 3 && likeliest.every((l, i) => five[i] === l);
   const favorites = onePerPlayer(pool.filter((p) => p.kind === "ml").sort(byProb), 3, [], 3);
   const specs: { key: string; title: string; blurb: string; n: number; legs: Pick[]; extends?: string }[] = [
-    { key: "safest", title: "Likeliest 3-leg", blurb: "The three likeliest plays on the board.", n: 3, legs: likeliest },
-    { key: "value", title: "Best value 3-leg", blurb: "Highest expected return among high-probability plays, mostly different players from the likeliest.", n: 3, legs: value },
+    { key: "two", title: "Likeliest 2-leg", blurb: "The two likeliest plays on the board: a smaller payout that hits more often.", n: 2, legs: two },
+    { key: "safest", title: "Likeliest 3-leg", n: 3, legs: likeliest, extends: two.length === 2 ? "two" : undefined,
+      blurb: two.length === 2 ? "The likeliest 2-leg plus the next likeliest play." : "The three likeliest plays on the board." },
+    { key: "value", title: "Best value 3-leg", n: 3, legs: value,
+      blurb: nba ? `Highest expected return among plays the books also give ${Math.round(VALUE_MIN_MKT * 100)}% or better, mostly different players from the likeliest.`
+        : "Highest expected return among high-probability plays, mostly different players from the likeliest." },
     { key: "overs", title: "Overs only", blurb: "Three likely overs.", n: 3, legs: overs },
     { key: "payout", title: "Bigger payout 5-leg", n: 5, legs: five, extends: extendsFirst ? "safest" : undefined,
       blurb: extendsFirst ? "The likeliest 3-leg plus the next two likeliest plays, each from a different player." : "Five likely plays, each from a different player." },
@@ -157,6 +169,13 @@ export const LADDER_MIN_ODDS = -400;
 /** Share of each rung's probability taken from the book's price: alternate lines are one-sided, so there is no no-vig price to blend with. */
 export const LADDER_MARKET_WEIGHT = 0.35;
 export const LADDER_MAX_LEGS = 4;
+/** NBA: the margin a book builds into a prop's price (the two sides' chances add up to about 1.07), taken off a one-sided
+ *  alternate price before it's blended in. Left in, it made every ladder leg read about a point likelier than it was. */
+export const LADDER_MARGIN = 0.07;
+/** NBA: the likeliest main-line plays, overs or unders, that join the ladders as legs, and the most legs a ladder then takes.
+ *  On the replay it lifted the ladders' hit rate at the same prices, nearly all of it from steals and blocks unders. */
+export const LADDER_PLAYS = 12;
+export const LADDER_PLAYS_MAX_LEGS = 3;
 export const LADDER_PLAYERS = 12;
 export const LADDER_PLAYERS_PER_TEAM = 6;
 /** Lowest win probability for a single alternate prop to be listed on its own. */
@@ -196,15 +215,39 @@ export function ladderRungs(base: Pick, ladder: Ladder | undefined, book: string
     const q = r.over;
     if (r.book !== book || !q || q.flag || q.odds < minOdds || linkStatus({ link: q.link }, "xx") !== "direct") continue;
     const dec = toDecimal(q.odds);
-    const prob = (1 - LADDER_MARKET_WEIGHT) * q.prob + LADDER_MARKET_WEIGHT / dec;
+    const mkt = 1 / dec / (nbaRules() ? 1 + LADDER_MARGIN : 1);
+    const prob = (1 - LADDER_MARKET_WEIGHT) * q.prob + LADDER_MARKET_WEIGHT * mkt;
     if (prob < minProb) continue;
     const cur = byLine.get(r.line);
     if (cur && cur.odds >= q.odds) continue;
-    byLine.set(r.line, { ...base, side: "Over", line: r.line, odds: q.odds, book, p_model: q.prob, p_mkt: 1 / dec, prob, ev: prob * dec - 1,
+    byLine.set(r.line, { ...base, side: "Over", line: r.line, odds: q.odds, book, p_model: q.prob, p_mkt: mkt, prob, ev: prob * dec - 1,
       link: q.link, eventLink: r.event_link, alt: r.alt, mainLine: base.line });
   }
   return [...byLine.values()].sort((a, b) => a.line - b.line);
 }
+
+/** The main-line plays to pull ladders for so they can be ladder legs themselves (NBA only: see LADDER_PLAYS): the likeliest
+ *  on the board, either side, one per player. Their ladders carry the betslip links that picks don't. */
+export const ladderPlayTargets = (picks: Pick[]): Pick[] =>
+  nbaRules() ? onePerPlayer(candidates(picks).filter((p) => p.kind !== "ml").sort(byProb), LADDER_PLAYS) : [];
+
+/** Each of those plays as a one-rung ladder leg, with its link; one the book doesn't link is left out, as any rung is. */
+export function ladderPlayRungs(entries: LadderEntry[], book: string): ParlayLeg[][] {
+  return entries.flatMap(({ base, ladder }) => {
+    const row = ladder?.quotes.find((r) => {
+      const q = base.side === "Under" ? r.under : r.over;
+      return r.book === book && r.line === base.line && q?.odds === base.odds && linkStatus({ link: q.link }, "xx") === "direct";
+    });
+    if (!row) return [];
+    return [[{ ...base, link: (base.side === "Under" ? row.under : row.over)!.link, eventLink: row.event_link, alt: row.alt, mainLine: base.line }]];
+  });
+}
+
+/** Everyone a ladder can draw on: the likely main-line plays, then the other players' overs, then the moneylines. */
+const ladderPool = (entries: LadderEntry[], book: string, plays: ParlayLeg[][], moneylines: ParlayLeg[][]): ParlayLeg[][] => {
+  const taken = new Set(plays.map((r) => r[0].player_id));
+  return [...plays, ...entries.map((e) => ladderRungs(e.base, e.ladder, book)).filter((r) => r.length && !taken.has(r[0].player_id)), ...moneylines];
+};
 
 type Band = { key: string; title: string; lo: number; hi: number };
 type LadderEntry = { base: Pick; ladder: Ladder | undefined };
@@ -264,7 +307,7 @@ function searchLadders(players: ParlayLeg[][], bands: Band[], valid: (legs: Parl
   });
 }
 
-const ladderBlurb = (legs: ParlayLeg[] = []) => `Likely ${({ nba: "points, rebounds, assists and threes", nhl: "shots on goal, points and assists", nfl: "rushing and receiving" })[getLeague()]} overs${legs.some((l) => l.kind === "ml") ? " and favorites' moneylines" : ""}, on alternate lines where needed, stacked to a modest price.`;
+const ladderBlurb = (legs: ParlayLeg[] = []) => `Likely ${legs.some((l) => l.side === "Under") ? "overs and unders" : legs.some((l) => l.kind === "stl" || l.kind === "blk") ? "overs" : `${({ nba: "points, rebounds, assists and threes", nhl: "shots on goal, points and assists", nfl: "rushing and receiving" })[getLeague()]} overs`}${legs.some((l) => l.kind === "ml") ? " and favorites' moneylines" : ""}, on alternate lines where needed, stacked to a modest price.`;
 
 /** Moneylines that can be a ladder rung at this book: likely winners at a price a ladder can use, with a betslip link (as every
  *  rung needs). Each is a "player" of its own with one rung, so a ladder takes at most one per team, and the opposing sides
@@ -277,11 +320,19 @@ export function moneylineRungs(picks: ParlayLeg[], book: string): ParlayLeg[][] 
 /**
  * Ladder parlays at one book: 2-4 different players' overs whose combined price lands in each band, picking the likeliest combo per band.
  * Games may repeat (it's meant to work on a thin slate), so same-game legs are flagged on the result.
+ * `plays` (ladderPlayRungs) join as legs; `avoid` are tiles already shown, which a ladder shares at most MAX_SHARED_PLAYERS players with where it can, and never repeats.
  */
-export function buildLadderParlays(entries: LadderEntry[], book: string, corr?: CorrTable, moneylines: ParlayLeg[][] = []): Parlay[] {
-  const players = [...entries.map((e) => ladderRungs(e.base, e.ladder, book)).filter((r) => r.length), ...moneylines];
-  const best = searchLadders(players, LADDER_BANDS, undefined, corr);
-  const seen = new Set<string>();
+export function buildLadderParlays(entries: LadderEntry[], book: string, corr?: CorrTable, moneylines: ParlayLeg[][] = [],
+  plays: ParlayLeg[][] = [], avoid: Parlay[] = []): Parlay[] {
+  const pool = ladderPool(entries, book, plays, moneylines);
+  const maxLegs = plays.length ? LADDER_PLAYS_MAX_LEGS : LADDER_MAX_LEGS;
+  // checked inside the search, not on the few combinations it keeps: the likeliest legs are the likely tiles' own, so all of
+  // those can overlap. The 5-leg is left out: it extends the 3-leg, and would rule out nearly every likely play.
+  const taken = avoid.filter((p) => p.legs.length <= 3).map((p) => players(p.legs));
+  const fresh = taken.length ? searchLadders(pool, LADDER_BANDS, (legs) => taken.every((t) => shared(t, legs) <= MAX_SHARED_PLAYERS), corr, maxLegs) : [];
+  const any = LADDER_BANDS.every((_, i) => fresh[i]) ? [] : searchLadders(pool, LADDER_BANDS, undefined, corr, maxLegs, fresh.filter((l) => !!l) as ParlayLeg[][]);
+  const best = LADDER_BANDS.map((_, i) => fresh[i] ?? any[i] ?? null);
+  const seen = new Set(avoid.map((p) => p.legs.map(pickKey).sort().join("&")));   // a tile already shown is never repeated
   const out: Parlay[] = [];
   LADDER_BANDS.forEach((band, i) => {
     const legs = best[i];
@@ -343,19 +394,21 @@ export const gameLabel = (gameId: string) => { const [away, home] = gameTeams(ga
 /**
  * One ladder per game that uses both teams: the likeliest +100 to +300 combination with at least one leg from each side.
  * Plain ladders go to whichever team the model likes; this shows the other team's props too. Skips games where a side has no usable rung,
- * and any tile that repeats one in `existing`.
+ * and any tile that repeats one in `existing`; with `plays` (the NBA's), the likeliest combination that doesn't repeat one is used instead.
  */
 export function buildBalancedLadders(entries: LadderEntry[], book: string, gameIds: string[], existing: Parlay[] = [], corr?: CorrTable,
-  moneylines: ParlayLeg[][] = []): Parlay[] {
+  moneylines: ParlayLeg[][] = [], plays: ParlayLeg[][] = []): Parlay[] {
   const seen = new Set(existing.map((p) => p.legs.map(pickKey).sort().join("&")));
   const band: Band = { key: "", title: "", lo: LADDER_BANDS[0].lo, hi: LADDER_BANDS[LADDER_BANDS.length - 1].hi };
   const out: Parlay[] = [];
   for (const gameId of gameIds) {
-    const players = [...entries.filter((e) => e.base.game_id === gameId).map((e) => ladderRungs(e.base, e.ladder, book)).filter((r) => r.length),
-      ...moneylines.filter((r) => r[0].game_id === gameId)];
+    const here = (r: ParlayLeg[]) => r[0].game_id === gameId;
+    const players = ladderPool(entries.filter((e) => e.base.game_id === gameId), book, plays.filter(here), moneylines.filter(here));
     const teams = [...new Set(players.map((r) => r[0].team))];
     if (teams.length < 2) continue;
-    const [legs] = searchLadders(players, [band], (chosen) => teams.every((t) => chosen.some((l) => l.team === t)), corr);
+    const [legs] = searchLadders(players, [band], (chosen) => teams.every((t) => chosen.some((l) => l.team === t))
+      && (!plays.length || !seen.has(chosen.map(pickKey).sort().join("&"))), corr,
+      plays.length ? LADDER_PLAYS_MAX_LEGS : LADDER_MAX_LEGS);
     if (!legs) continue;
     const sig = legs.map(pickKey).sort().join("&");
     if (seen.has(sig)) continue;

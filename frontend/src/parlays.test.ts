@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Ladder, LadderRow, Pick } from "./api";
-import { bestBook, buildBalancedLadders, buildStarterParlays, starterTargets, spreadRungs, STARTER_MIN_LEGS, STARTER_MAX_LEGS, STARTER_MIN_ODDS, STARTER_PER_TEAM, buildTdParlays, buildThreesLadders, buildLadderParlays, ladderProps, candidates, defaultBook, filterGames, ladderRungs, ladderTargets, parlaysByBook, pickToLeg, priceParlay, recommendParlays, THREES_MAX_TILES_PER_PLAYER, THREES_PLAYERS } from "./parlays";
+import { bestBook, buildBalancedLadders, buildStarterParlays, starterTargets, spreadRungs, STARTER_MIN_LEGS, STARTER_MAX_LEGS, STARTER_MIN_ODDS, STARTER_PER_TEAM, buildTdParlays, buildThreesLadders, buildLadderParlays, ladderPlayRungs, ladderPlayTargets, LADDER_MARGIN, ladderProps, candidates, defaultBook, filterGames, ladderRungs, ladderTargets, parlaysByBook, pickToLeg, priceParlay, recommendParlays, THREES_MAX_TILES_PER_PLAYER, THREES_PLAYERS, type Parlay } from "./parlays";
 import { setLeague } from "./league";
 import { toAmerican, toDecimal } from "./slip";
 
@@ -509,5 +509,97 @@ describe("starter parlays", () => {
     const rs = [10, 20, 30, 40, 50, 60, 70].map((line) => over({ line })) as Parameters<typeof spreadRungs>[0];
     expect(spreadRungs(rs, 3).map((r) => r.line)).toEqual([10, 40, 70]);
     expect(spreadRungs(rs.slice(0, 2), 3)).toHaveLength(2);
+  });
+});
+
+describe("NBA parlay rules", () => {
+  beforeEach(() => setLeague("nba"));
+  afterEach(() => setLeague("nfl"));
+  const under = (id: string, o: Partial<Pick> = {}) => pick({ player_id: id, name: id, game_id: `g-${id}`, kind: "stl", side: "Under", line: 1.5, odds: -200, prob: 0.76, p_mkt: 0.64, ...o });
+  const underRow = (odds: number, link: string | null = "https://sportsbook.draftkings.com/?outcomes=u"): LadderRow =>
+    ({ line: 1.5, book: "DraftKings", alt: false, event_link: null, over: { odds: 150, prob: 0.24, ev: 0, link }, under: { odds, prob: 0.76, ev: 0, link } });
+  const ptsOver = (id: string, o: Partial<Pick> = {}) => pick({ player_id: id, name: id, game_id: `g-${id}`, kind: "pts", side: "Over", ...o });
+
+  it("leads with a 2-leg that the 3-leg extends, in the NBA only", () => {
+    const [two, three] = recommendParlays(slate(6));
+    expect(two).toMatchObject({ key: "two", title: "Likeliest 2-leg" });
+    expect(two.legs.map((l) => l.player_id)).toEqual(["p0", "p1"]);
+    expect(three).toMatchObject({ key: "safest", extends: "two" });
+    expect(recommendParlays(slate(2)).map((p) => p.key)).toEqual(["two"]);
+    setLeague("nfl");
+    expect(recommendParlays(slate(6)).some((p) => p.key === "two")).toBe(false);
+  });
+
+  it("keeps plays the books give under 60% out of Best value", () => {
+    const rows = slate(9, (i) => (i > 5 ? { ev: 0.9 - i * 0.01, prob: 0.62, p_mkt: i === 6 ? 0.55 : 0.61 } : { p_mkt: 0.65 }));
+    const value = () => recommendParlays(rows).find((p) => p.key === "value")!.legs.map((l) => l.player_id);
+    expect(value().slice(0, 2)).toEqual(["p7", "p8"]);
+    setLeague("nfl");
+    expect(value()[0]).toBe("p6");
+  });
+
+  it("takes the book's margin off an alternate price before blending it in", () => {
+    const [r] = ladderRungs(over(), ladder(rung(30.5, -200, 0.9)), "DraftKings");
+    expect(r.p_mkt).toBeCloseTo(2 / 3 / (1 + LADDER_MARGIN));
+    expect(r.prob).toBeCloseTo(0.65 * 0.9 + 0.35 * (2 / 3) / (1 + LADDER_MARGIN));
+  });
+
+  it("offers the likeliest plays of either side to the ladders, one per player and no moneylines, in the NBA only", () => {
+    const rows = [under("a"), under("a", { kind: "blk", prob: 0.7 }), ptsOver("b", { prob: 0.72 }), pick({ player_id: "T@g", kind: "ml", side: "Over", prob: 0.8 }), under("c", { flagged: true })];
+    expect(ladderPlayTargets(rows).map((p) => p.player_id)).toEqual(["a", "b"]);
+    setLeague("nfl");
+    expect(ladderPlayTargets(rows)).toEqual([]);
+  });
+
+  it("gives an under its own betslip link, and drops one without a link or at another price", () => {
+    const [[leg]] = ladderPlayRungs([{ base: under("a"), ladder: ladder(underRow(-200)) }], "DraftKings");
+    expect(leg).toMatchObject({ side: "Under", line: 1.5, odds: -200, prob: 0.76, link: "https://sportsbook.draftkings.com/?outcomes=u" });
+    for (const l of [ladder(underRow(-200, null)), ladder(underRow(-180)), undefined]) expect(ladderPlayRungs([{ base: under("a"), ladder: l }], "DraftKings")).toEqual([]);
+    expect(ladderPlayRungs([{ base: under("a"), ladder: ladder(underRow(-200)) }], "FanDuel")).toEqual([]);
+  });
+
+  it("builds ladders from unders and overs together, three legs at most, a player once", () => {
+    const plays = ladderPlayRungs(["a", "b", "c", "d"].map((id) => ({ base: under(id), ladder: ladder(underRow(-200)) })), "DraftKings");
+    const entries = ["a", "e"].map((id) => ({ base: ptsOver(id, { prob: 0.62 }), ladder: ladder(rung(10.5, -200, 0.7)) }));
+    const tiles = buildLadderParlays(entries, "DraftKings", undefined, [], plays);
+    expect(tiles.length).toBeGreaterThan(0);
+    expect(tiles[0].legs.every((l) => l.side === "Under")).toBe(true);   // the likelier legs win the band
+    expect(tiles[0].blurb).toContain("overs and unders");
+    for (const p of tiles) {
+      expect(p.legs.length).toBeLessThanOrEqual(3);
+      expect(new Set(p.legs.map((l) => l.player_id)).size).toBe(p.legs.length);
+    }
+  });
+
+  it("shares at most one player with the likely tiles when it can", () => {
+    const plays = ladderPlayRungs(["a", "b", "c"].map((id, i) => ({ base: under(id, { prob: 0.8 - i * 0.02 }), ladder: ladder(underRow(-200)) })), "DraftKings");
+    const two = { key: "two", title: "", blurb: "", legs: plays.slice(0, 2).map((r) => r[0]), ...priceParlay(plays.slice(0, 2).map((r) => r[0])) };
+    const free = buildLadderParlays([], "DraftKings", undefined, [], plays)[0], kept = buildLadderParlays([], "DraftKings", undefined, [], plays, [two])[0];
+    expect(free.legs.map((l) => l.player_id)).toEqual(["a", "b"]);
+    expect(kept.legs.map((l) => l.player_id)).toEqual(["a", "c"]);
+  });
+
+  it("gives a game's both-teams ladder the next combination when the likeliest is already a likely tile", () => {
+    const G = "2027_20261223_TOR_MEM", at = (id: string, team: string, prob: number) => ({ base: under(id, { team, game_id: G, prob }), ladder: ladder(underRow(-200)) });
+    const plays = ladderPlayRungs([at("m1", "MEM", 0.8), at("t1", "TOR", 0.78), at("t2", "TOR", 0.7)], "DraftKings");
+    const legs = plays.slice(0, 2).map((r) => r[0]), two = { key: "two", title: "", blurb: "", legs, ...priceParlay(legs) };
+    const ids = (existing: Parlay[]) => buildBalancedLadders([], "DraftKings", [G], existing, undefined, [], plays)[0].legs.map((l) => l.player_id);
+    expect(ids([])).toEqual(["m1", "t1"]);
+    expect(ids([two])).toEqual(["m1", "t2"]);
+  });
+
+  it("names only markets the ladder uses", () => {
+    const legs = ["a", "b"].map((id) => [{ ...under(id, { side: "Over" }) }]);
+    expect(buildLadderParlays([], "DraftKings", undefined, [], legs)[0].blurb).toMatch(/^Likely overs, on/);
+  });
+
+  it("still finds a fresh ladder when the likeliest combinations all overlap the likely tiles, and never repeats one", () => {
+    const plays = ladderPlayRungs(Array.from({ length: 12 }, (_, i) => ({ base: under(`u${i}`, { prob: 0.82 - i * 0.01 }), ladder: ladder(underRow(-200)) })), "DraftKings");
+    const tile = (n: number) => { const legs = plays.slice(0, n).map((r) => r[0]); return { key: `t${n}`, title: "", blurb: "", legs, ...priceParlay(legs) }; };
+    const likely = [tile(2), tile(3), tile(5)];
+    for (const p of buildLadderParlays([], "DraftKings", undefined, [], plays, likely))
+      for (const t of likely.slice(0, 2)) expect(p.legs.filter((l) => t.legs.some((m) => m.player_id === l.player_id)).length).toBeLessThanOrEqual(1);
+    const three = plays.slice(0, 3), only = [three.map((r) => r[0])].map((legs) => ({ key: "safest", title: "", blurb: "", legs, ...priceParlay(legs) }));
+    expect(buildLadderParlays([], "DraftKings", undefined, [], three, only).some((p) => p.legs.length === 3)).toBe(false);
   });
 });
