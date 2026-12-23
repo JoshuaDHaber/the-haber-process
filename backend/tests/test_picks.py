@@ -105,6 +105,24 @@ def test_a_quote_is_only_priced_against_the_game_it_belongs_to():
     assert set(build_picks(proj(mu=90), mixed).book) == {"A"}       # the stale quote doesn't leak into the market view either
 
 
+def test_a_back_to_back_prices_each_nights_lines_against_that_nights_projection():
+    # an NBA run covers two days: a player with a game tonight and tomorrow has a projection for each
+    tonight = proj(mu=90, game_id="G1", gameday="2026-12-22", gametime="22:30")
+    tomorrow = proj(mu=60, game_id="G2", gameday="2026-12-23", gametime="22:00")
+    p = pd.concat([tonight, tomorrow], ignore_index=True)     # tomorrow's row last, as the run stores it
+    base = [("Test Back", "rush", 70.5, -110, -110, "A")]
+    only_tonight = build_picks(p, lines(base).assign(game_id="G1"), market_weight=0.0, best_only=False)
+    assert set(only_tonight.game_id) == {"G1"} and len(only_tonight) == 2
+    assert only_tonight.query("side == 'Over'").iloc[0].mu == 90   # tonight's projection, not tomorrow's
+    both = pd.concat([lines(base).assign(game_id="G1"), lines([("Test Back", "rush", 55.5, -110, -110, "A")]).assign(game_id="G2")],
+                     ignore_index=True)
+    priced = build_picks(p, both, market_weight=0.0, best_only=False)
+    by_game = {g: d for g, d in priced.groupby("game_id")}
+    assert set(by_game) == {"G1", "G2"}
+    assert by_game["G1"].line.unique().tolist() == [70.5] and by_game["G2"].line.unique().tolist() == [55.5]
+    assert by_game["G2"].mu.unique().tolist() == [60]
+
+
 def test_passing_tds_are_flagged_on_chances_not_the_projection_to_line_ratio():
     # 2.6 projected TDs against a 1.5 line is a ratio of 1.73, but only a modest gap in chances: not a blind spot
     p = proj(name="Test Qb", pos="QB", kind="ptd", mu=2.6, sd=1.3)
