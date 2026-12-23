@@ -109,8 +109,12 @@ def build_picks(proj: pd.DataFrame, lines: pd.DataFrame, market_weight: float = 
     proj = proj.copy()
     proj["key"] = proj["name"].map(odds.norm)
     if "game_id" in lines:
-        # a line belongs to one game: last week's quote for a player is never priced against this week's projection
-        lines = lines[lines.game_id == lines.key.map(dict(zip(proj.key, proj.game_id)))]
+        # a line belongs to one game: last week's quote for a player is never priced against this week's projection.
+        # The key carries the game, so a player on a back-to-back (an NBA run covers two days) has one projection,
+        # consensus and set of quotes per game, and tonight's lines are never matched to tomorrow's game.
+        lines["key"] = lines.key + "|" + lines.game_id.astype(str)
+        proj["key"] = proj.key + "|" + proj.game_id.astype(str)
+        lines = lines[lines.key.isin(set(proj.key))]
         if lines.empty:
             return pd.DataFrame(columns=PICK_COLUMNS)
     pm = {(r.key, r.kind): r for r in proj.itertuples()}
