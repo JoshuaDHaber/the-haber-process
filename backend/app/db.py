@@ -105,7 +105,8 @@ class AltLine(Base):
 
 
 class OddsHistory(Base):
-    """Every quote from every fetch, main and alternate, never replaced or deleted. odds_lines and alt_lines keep only
+    """Every quote from every fetch, main and alternate, never replaced. Rows over two months old move to compressed
+    files in object storage (app/archive.py), where the backtests read them back. odds_lines and alt_lines keep only
     each game's latest fetch (what the board shows); this keeps how lines moved through the week and the last price
     before kickoff, to grade the model against the market once the games are played. No betslip links (they go stale
     and are most of a row's size)."""

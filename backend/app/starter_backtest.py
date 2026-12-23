@@ -40,6 +40,7 @@ from typing import Optional
 import pandas as pd
 from sqlalchemy import select
 
+from . import archive
 from .db import (NbaAltLine, NbaOddsLine, NbaPickLog, NbaProjection, NbaRun, OddsHistory, PickLog, Projection,
                  Run, SessionLocal)
 from .engine import odds
@@ -126,6 +127,16 @@ def _quote_frame(rows, alt: Optional[bool] = None) -> pd.DataFrame:
                         columns=["player_key", "market", "line", "over_odds", "book", "alt"])
 
 
+def _archived(table, game_ids) -> dict:
+    """game_id -> the table's archived rows for that game (attribute access, like ORM rows); empty with no archive."""
+    df = archive.frame(table, game_ids=game_ids)
+    return {gid: list(g.itertuples(index=False)) for gid, g in df.groupby("game_id")} if not df.empty else {}
+
+
+def _fetch_order(r):
+    return (pd.Timestamp(r.fetched_at), r.id)
+
+
 def _graded_log(session, table, slate_of) -> pd.DataFrame:
     rows = session.scalars(select(table).where(table.result.is_not(None))).all()
     return pd.DataFrame([dict(game_id=r.game_id, player_id=r.player_id, kind=r.kind, side=r.side, mu=r.mu, actual=r.actual,
@@ -138,6 +149,7 @@ def nfl_legs(session) -> pd.DataFrame:
     if log.empty:
         return pd.DataFrame(columns=LEG_COLUMNS)
     roles = role_percentiles(log)
+    archived = _archived(OddsHistory, log.game_id.unique())   # quotes over two months old live in the archive (app/archive.py)
     out = []
     for gid, g in log.groupby("game_id"):
         played = g[g.result != "void"]
@@ -146,12 +158,14 @@ def nfl_legs(session) -> pd.DataFrame:
         proj = _proj_frame(session.scalars(select(Projection).where(Projection.run_id == run_id, Projection.game_id == gid)).all(), kinds)
         hist = session.scalars(select(OddsHistory).where(OddsHistory.game_id == gid, OddsHistory.market.in_(kinds),
                                                          OddsHistory.fetched_at <= last)).all()
+        hist += [r for r in archived.get(gid, ()) if r.market in kinds and r.fetched_at <= last]
+        hist.sort(key=_fetch_order)   # the same order wherever the rows live: ties below break the same way
         if proj.empty or not hist:
             continue
         q = pd.DataFrame([dict(player=r.player, market=r.market, line=r.line, over_odds=r.over_odds, book=r.book, alt=r.alt,
                                fetched_at=r.fetched_at) for r in hist])
         # the last price each book showed for each line before the game's last snapshot
-        q = q.sort_values("fetched_at").drop_duplicates(["player", "market", "line", "book"], keep="last")
+        q = q.sort_values("fetched_at", kind="stable").drop_duplicates(["player", "market", "line", "book"], keep="last")
         q = q.assign(player_key=q.player.map(odds.norm))
         out += price_legs(proj, q, actuals, roles, _dists(session.get(Run, run_id)), "nfl", g.slate.iloc[0])
     return pd.DataFrame(out, columns=LEG_COLUMNS)
@@ -163,6 +177,8 @@ def nba_legs(session) -> pd.DataFrame:
     if log.empty:
         return pd.DataFrame(columns=LEG_COLUMNS)
     roles = role_percentiles(log)
+    ids = log.game_id.unique()
+    arch_main, arch_alts = _archived(NbaOddsLine, ids), _archived(NbaAltLine, ids)
     out = []
     for gid, g in log.groupby("game_id"):
         played = g[g.result != "void"]
@@ -171,6 +187,8 @@ def nba_legs(session) -> pd.DataFrame:
         proj = _proj_frame(session.scalars(select(NbaProjection).where(NbaProjection.run_id == run_id, NbaProjection.game_id == gid)).all(), kinds)
         main = session.scalars(select(NbaOddsLine).where(NbaOddsLine.game_id == gid, NbaOddsLine.market.in_(kinds))).all()
         alts = session.scalars(select(NbaAltLine).where(NbaAltLine.game_id == gid, NbaAltLine.market.in_(kinds))).all()
+        main = sorted(main + [r for r in arch_main.get(gid, ()) if r.market in kinds], key=_fetch_order)
+        alts = sorted(alts + [r for r in arch_alts.get(gid, ()) if r.market in kinds], key=_fetch_order)
         if proj.empty or not (main or alts):
             continue
         q = pd.concat([_quote_frame(main, False), _quote_frame(alts, True)], ignore_index=True)
@@ -181,7 +199,7 @@ def nba_legs(session) -> pd.DataFrame:
 
 def best_price(legs: pd.DataFrame) -> pd.DataFrame:
     """One row per player, market and line: the best price any book had (what the tiles' book picker can find)."""
-    return legs.sort_values("odds").drop_duplicates(["sport", "game_id", "player_id", "kind", "line"], keep="last")
+    return legs.sort_values("odds", kind="stable").drop_duplicates(["sport", "game_id", "player_id", "kind", "line"], keep="last")
 
 
 def summarize(legs: pd.DataFrame, label: str) -> dict:

@@ -13,3 +13,4 @@ httpx==0.28.1
 psycopg[binary]==3.3.9
 tzdata==2026.6
 anthropic==2.8.0
+boto3==1.45.0   # app/archive.py: imported only by the sync job's own process
