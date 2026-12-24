@@ -152,6 +152,7 @@ describe("combined links", () => {
   });
   it("declines when it can't combine safely", () => {
     expect(combinedLink("FanDuel", cl(["https://x/addToBetslip?marketId=1&selectionId=2"]))).toBeNull(); // single leg
+    expect(combinedLink("FanDuel", cl(["https://x/addToBetslip?marketId=1&selectionId=2", "https://x/addToBetslip?marketId=1&selectionId=3"]))).toBeNull(); // same market twice
     expect(combinedLink("BetMGM", cl(["https://a", "https://b"]))).toBeNull(); // format unknown
     expect(combinedLink("FanDuel", cl(["https://x/y", "https://x/z"]))).toBeNull(); // missing ids
     expect(combinedLink("DraftKings", cl(["https://sportsbook.draftkings.com/event/1", dkB]))).toBeNull(); // missing outcome id
