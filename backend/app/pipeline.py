@@ -285,6 +285,8 @@ def run_projections(exclude=(), keep_dnp=False, season=None, week=None, log: Log
     ml_bt = mlm.walk_forward(sched, season, week)
     sigma = mlm.fit_sigma(ml_bt)
     bt_sum = {**bt_sum, "ml": mlm.summary(ml_bt, sigma)}
+    # who's ruled out as of this run, so the odds sync can tell who is newly out (ruled_out_since). A missed practice isn't a ruling
+    var_params["_out"] = sorted(pid for pid in absent_ids if status.get(pid) != "DNP" or pid in manual_ids)
     var_params["_moneyline"] = dict(sigma=sigma, halflife=mlm.HALFLIFE, min_market_weight=mlm.ML_MIN_MARKET_WEIGHT)
     teams = mlm.project(sched, season, week, sigma)
     # each team's results this season, for Who's hot (teams on a winning streak)
@@ -517,10 +519,55 @@ THIN_MIN_AGE_HOURS = 3      # ...and "thin" games are only topped up if their li
 EMPTY_RETRY_HOURS = 24      # a market no book had posted for a game is asked for again after this long (once a day)
 
 
+def ruled_out_since(session, season: int, week: int) -> dict:
+    """game_id -> (when, names) for games with a regular ruled out this week: the time of the latest such ruling (the first
+    run that had him out) and everyone it applies to. A game's lines from before then were priced with him playing.
+
+    A regular is what redistribution calls one (redistribute.MIN_REGULAR), by the last projection he had this week.
+    Someone out in every run this week was out before its lines were posted, and one whose ruling predates the runs that
+    record it (variance "_out") is unknown: neither counts."""
+    runs = session.query(Run.id, Run.created_at, Run.variance["_out"]).filter(Run.season == season, Run.week == week) \
+        .order_by(Run.id.desc()).all()
+    if not runs or runs[0][2] is None:
+        return {}
+    since, still = {}, set(runs[0][2])
+    for (_, at, _), (_, _, before) in zip(runs, runs[1:]):
+        if before is None:
+            break
+        for pid in still - set(before):
+            since[pid] = at
+        still &= set(before)
+    if not since:
+        return {}
+    last, regular = {}, set()   # last: player -> (run, game, name) of his newest projections this week
+    for p in session.query(Projection.run_id, Projection.player_id, Projection.name, Projection.game_id, Projection.kind, Projection.vol) \
+            .filter(Projection.run_id.in_([r[0] for r in runs]), Projection.player_id.in_(list(since)),
+                    Projection.kind.in_(list(rd.MIN_REGULAR))).order_by(Projection.run_id.desc()):
+        run_id, game_id, name = last.setdefault(p.player_id, (p.run_id, p.game_id, p.name))
+        if p.run_id == run_id and p.vol >= rd.MIN_REGULAR[p.kind]:
+            regular.add(p.player_id)
+    out = {}
+    for pid in regular:
+        _, game_id, name = last[pid]
+        at, names = out.get(game_id, (since[pid], []))
+        out[game_id] = (max(at, since[pid]), sorted([*names, name]))
+    return out
+
+
+def _kicked_off(g, now_et: datetime) -> bool:
+    """The game has started (nflverse's gameday/gametime are Eastern); False when its time is unknown."""
+    day, at = str(getattr(g, "gameday", "") or ""), getattr(g, "gametime", None)
+    if not day or not isinstance(at, str) or ":" not in at:
+        return False
+    return now_et.strftime("%Y-%m-%d %H:%M") >= f"{day} {at.zfill(5)}"
+
+
 def sync_plan(session, games: pd.DataFrame, mode: str = "missing", now: datetime = None) -> dict:
     """What a sync would fetch, game by game. Costs one credit per market.
 
-    'missing': the main markets with no stored lines for a game, and the alternate markets it has none of.
+    'missing': the main markets with no stored lines for a game, and the alternate markets it has none of. Also the main
+               markets last checked before a regular in the game was ruled out (ruled_out_since; reason "ruled out"):
+               his teammates' lines have moved since, or weren't posted yet.
     'thin':    'missing', plus a full re-fetch of games whose stored lines are few and old (lines post gradually
                through the week, so an early fetch leaves some games sparse).
     'today':   'missing', plus a fresh pull of the main markets for games kicking off later today (Eastern), so a
@@ -533,9 +580,13 @@ def sync_plan(session, games: pd.DataFrame, mode: str = "missing", now: datetime
     from sqlalchemy import func
     now = now or datetime.utcnow()
     now_et = now.replace(tzinfo=timezone.utc).astimezone(ET)
-    have_main, stored, last = {}, {}, {}
-    for gid, market in session.query(OddsLine.game_id, OddsLine.market).distinct():
-        have_main.setdefault(gid, set()).add(market)
+    first = games.iloc[0] if len(games) else None
+    has = first is not None and "season" in games.columns and "week" in games.columns
+    news = ruled_out_since(session, int(first.season), int(first.week)) if has else {}
+    have_main, stored, last = {}, {}, {}   # have_main: game -> market -> when it was last fetched
+    for gid, market, t in session.query(OddsLine.game_id, OddsLine.market, func.max(OddsLine.fetched_at)) \
+            .group_by(OddsLine.game_id, OddsLine.market):
+        have_main.setdefault(gid, {})[market] = t
     for model_, in ((OddsLine,), (AltLine,)):
         for gid, n, t in session.query(model_.game_id, func.count(), func.max(model_.fetched_at)).group_by(model_.game_id):
             stored[gid] = stored.get(gid, 0) + n
@@ -545,9 +596,12 @@ def sync_plan(session, games: pd.DataFrame, mode: str = "missing", now: datetime
         have_alt.setdefault(gid, set()).add(market)
     empty_main, empty_alt = {}, {}
     retry_after = now - timedelta(hours=EMPTY_RETRY_HOURS)
-    for gid, market, alt in session.query(EmptyMarket.game_id, EmptyMarket.market, EmptyMarket.alt) \
-            .filter(EmptyMarket.checked_at > retry_after):
-        (empty_alt if alt else empty_main).setdefault(gid, set()).add(market)
+    asked = {}   # game -> main market -> when it last came back empty (its stored lines, if any, are older)
+    for gid, market, alt, t in session.query(EmptyMarket.game_id, EmptyMarket.market, EmptyMarket.alt, EmptyMarket.checked_at):
+        if not alt:
+            asked.setdefault(gid, {})[market] = t
+        if t > retry_after:
+            (empty_alt if alt else empty_main).setdefault(gid, set()).add(market)
     out = []
     for g in games.itertuples():
         gid = g.game_id
@@ -555,11 +609,17 @@ def sync_plan(session, games: pd.DataFrame, mode: str = "missing", now: datetime
         if mode == "all":
             need_main, need_alt, reason = sorted(ALL_MARKETS), sorted(ALT_KINDS), "all"
         else:
-            need_main = sorted(ALL_MARKETS - have_main.get(gid, set()) - empty_main.get(gid, set()))
+            need_main = sorted(ALL_MARKETS - set(have_main.get(gid, {})) - empty_main.get(gid, set()))
             # a game with no alternates gets all of them; one that has some gets only markets added since (e.g. receptions)
             need_alt = sorted(((ALT_KINDS - have_alt[gid]) if gid in have_alt else ALT_KINDS) - empty_alt.get(gid, set()))
             if need_main or need_alt:
                 reason = "missing"
+            if gid in news and not _kicked_off(g, now_et):
+                checked = {m: max(t for t in (have_main.get(gid, {}).get(m), asked.get(gid, {}).get(m)) if t)
+                           for m in set(have_main.get(gid, {})) | set(asked.get(gid, {}))}
+                stale = {m for m, t in checked.items() if m in ALL_MARKETS and t < news[gid][0]}
+                if stale:
+                    need_main, reason = sorted(set(need_main) | stale), "ruled out"
             if mode == "thin" and stored.get(gid, 0) < THIN_MIN_QUOTES and gid in last \
                     and (now - last[gid]).total_seconds() >= THIN_MIN_AGE_HOURS * 3600:
                 need_main, need_alt, reason = sorted(ALL_MARKETS), sorted(ALT_KINDS), "thin"
@@ -568,10 +628,9 @@ def sync_plan(session, games: pd.DataFrame, mode: str = "missing", now: datetime
         if reason:
             out.append(dict(game_id=gid, away=g.away_team, home=g.home_team, label=f"{g.away_team} @ {g.home_team}",
                             gameday=str(getattr(g, "gameday", "")), need_main=need_main, need_alt=bool(need_alt),
-                            alt_kinds=need_alt, reason=reason, stored_quotes=int(stored.get(gid, 0)),
+                            alt_kinds=need_alt, reason=reason,
+                            ruled_out=news[gid][1] if reason == "ruled out" else [], stored_quotes=int(stored.get(gid, 0)),
                             credits=len(need_main) + len(need_alt)))
-    first = games.iloc[0] if len(games) else None
-    has = first is not None and "season" in games.columns and "week" in games.columns
     return dict(season=int(first.season) if has else None, week=int(first.week) if has else None,
                 total_games=len(games), games=out, credits=sum(g["credits"] for g in out))
 
@@ -597,7 +656,8 @@ def refresh_odds(mode: str = "missing", log: Log = print, progress: Callable[[in
                  credit_floor: Optional[int] = None) -> dict:
     """Fetch prop lines, main and alternate, for the upcoming week's games (one API call per game).
 
-    'missing' fetches only what each game lacks (so a new week is fetched in full and a repeat costs nothing);
+    'missing' fetches only what each game lacks (so a new week is fetched in full and a repeat costs nothing), plus lines
+    from before a regular was ruled out;
     'thin' also tops up games whose stored lines are few and old; 'today' re-pulls the main lines of games kicking off
     later today; 'all' refetches everything for the week; 'none'
     skips. Costs one credit per market per game. progress(done, total) is called after each game.
@@ -627,6 +687,9 @@ def refresh_odds(mode: str = "missing", log: Log = print, progress: Callable[[in
         todo = [(g, events.get((g["away"], g["home"]))) for g in plan["games"]]
         cost = sum(g["credits"] for g, e in todo if e)
         log(f"Fetching odds for {len(todo)} games (about {cost} API credits)...")
+        for g, _ in todo:
+            if g["ruled_out"]:
+                log(f"  {g['label']}: refreshing lines from before {', '.join(g['ruled_out'])} {'was' if len(g['ruled_out']) == 1 else 'were'} ruled out")
         mains, alts = [], []
         for i, (g, event_id) in enumerate(todo, 1):
             if progress:
