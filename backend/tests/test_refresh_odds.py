@@ -1,9 +1,11 @@
 """refresh_odds: one API call per upcoming game, storing main and alternate lines."""
+from datetime import datetime, timedelta
+
 import pandas as pd
 import pytest
 
 from app import config, pipeline
-from app.db import AltLine, EmptyMarket, OddsHistory, OddsLine, SessionLocal
+from app.db import AltLine, EmptyMarket, OddsHistory, OddsLine, Projection, Run, SessionLocal
 
 GAME = "2026_99_AWY_HOM"
 
@@ -302,3 +304,81 @@ def test_a_missing_market_doesnt_stop_game_day_and_thin_refreshes(clean_and_stub
     assert today["reason"] == "today" and today["need_main"] == sorted(pipeline.ALL_MARKETS) and today["alt_kinds"] == ["rlng"]
     assert thin["reason"] == "thin" and thin["need_main"] == sorted(pipeline.ALL_MARKETS) and thin["alt_kinds"] == sorted(pipeline.ALT_KINDS)
     assert asked_today["reason"] == "today" and asked_today["alt_kinds"] == [] and asked_today["credits"] == 11
+
+
+# ---------- a regular ruled out after the lines were fetched ----------
+WEEK98 = pd.DataFrame([dict(game_id=GAME, away_team="AWY", home_team="HOM", season=2026, week=98, gameday="2026-12-24", gametime="20:15")])
+TUE, WED, THU, THU_LATER = (datetime(2026, 12, d, h) for d, h in ((22, 14), (23, 14), (24, 14), (24, 15)))
+
+
+@pytest.fixture
+def week98(clean_and_stub, monkeypatch):
+    """Lines fetched on Tuesday; returns add_run(at, out, projected) to log a model run."""
+    monkeypatch.setattr(pipeline, "upcoming_games", lambda: WEEK98)
+    pipeline.refresh_odds("missing", log=lambda m: None)
+    with SessionLocal() as s:
+        s.query(OddsLine).update({"fetched_at": TUE}); s.query(AltLine).update({"fetched_at": TUE})
+        s.commit()
+    clean_and_stub.clear()
+    ids = []
+
+    def add_run(at, out, projected=()):
+        with SessionLocal() as s:
+            run = Run(season=2026, week=98, created_at=at, backtest={}, variance={} if out is None else {"_out": out}, excluded=[])
+            run.projections = [Projection(player_id=pid, name=pid.title(), pos="RB", team="HOM", opp="AWY", home=True, kind=kind, mu=40.0,
+                                          sd=20.0, vol=vol, eff=4.0, spread=0.0, game_id=GAME, gameday="2026-12-24", gametime="20:15", last5=[])
+                               for pid, kind, vol in projected]
+            s.add(run); s.commit()
+            ids.append(run.id)
+    yield add_run
+    with SessionLocal() as s:
+        s.query(Projection).filter(Projection.run_id.in_(ids)).delete()
+        s.query(Run).filter(Run.id.in_(ids)).delete()
+        s.commit()
+
+
+def _plan(now, mode="missing"):
+    with SessionLocal() as s:
+        return pipeline.sync_plan(s, WEEK98, mode, now=now)["games"]
+
+
+def test_a_regular_ruled_out_after_the_fetch_makes_a_games_main_lines_stale(week98):
+    week98(TUE, [], [("starter", "rush", 10.5), ("backup", "rush", 5.1)])
+    week98(WED, [], [("backup", "rush", 9.6)])                       # a missed practice: no projection, but not ruled out
+    assert _plan(WED) == []
+    week98(THU, ["starter"], [("backup", "rush", 8.2)])
+    [g] = _plan(THU)
+    assert g["reason"] == "ruled out" and g["ruled_out"] == ["Starter"]
+    assert g["need_main"] == sorted(pipeline.ALL_MARKETS) and g["alt_kinds"] == [] and g["credits"] == 11
+
+
+def test_the_ruled_out_refetch_happens_once(week98, clean_and_stub):
+    week98(TUE, [], [("starter", "rush", 10.5)])
+    week98(THU, ["starter"])
+    logs = []
+    pipeline.refresh_odds("missing", log=logs.append)                # real clock: before or after THU, the lines get a new time
+    assert len(clean_and_stub) == 1 and any("before Starter was ruled out" in m for m in logs)
+    with SessionLocal() as s:
+        s.query(OddsLine).update({"fetched_at": THU + timedelta(seconds=5)}); s.commit()
+    week98(THU_LATER, ["starter"])
+    assert _plan(THU_LATER) == []
+
+
+def test_only_the_markets_older_than_the_ruling_are_refetched_and_an_empty_answer_counts(week98):
+    week98(TUE, [], [("starter", "rush", 10.5)])
+    week98(THU, ["starter"])
+    with SessionLocal() as s:                                        # longest rush was posted late, on its own
+        s.query(OddsLine).filter(OddsLine.market == "rlng").update({"fetched_at": THU_LATER})
+        s.add(EmptyMarket(game_id=GAME, market="rr", alt=False, checked_at=THU_LATER))   # asked since, none posted: old quotes stay
+        s.commit()
+    [g] = _plan(THU_LATER)
+    assert set(g["need_main"]) == pipeline.ALL_MARKETS - {"rlng", "rr"}
+    assert _plan(THU_LATER + timedelta(days=3)) == []                # kicked off: never re-bought
+
+
+def test_role_players_early_outs_and_unrecorded_rulings_dont_refetch(week98):
+    week98(TUE, None, [("starter", "rush", 10.5)])                   # a run from before rulings were recorded
+    week98(WED, ["starter"], [("backup", "rush", 5.1), ("wideout", "rec", 4.9)])
+    assert _plan(WED) == []                                          # out since when? unknown
+    week98(THU, ["starter", "backup", "wideout"])
+    assert _plan(THU) == []                                          # too small a role to move the game's lines

@@ -512,7 +512,7 @@ class PlanGame(BaseModel):
     need_alt: bool
     alt_kinds: list[str] = []     # which alternate markets (a game may lack only newly added ones)
     credits: int
-    reason: str = "missing"       # missing | thin | today | all
+    reason: str = "missing"       # missing | ruled out | thin | today | all
     stored_quotes: int = 0
 
 

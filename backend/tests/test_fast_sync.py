@@ -320,3 +320,12 @@ def test_without_play_by_play_the_run_goes_out_without_first_quarters(synthetic,
         assert s.query(Projection).filter(Projection.run_id == rid).count() > 0
         assert s.query(Projection).filter(Projection.run_id == rid, Projection.q1_mu.isnot(None)).count() == 0
     assert pipeline.reusable_calibration(2026) is not None   # an empty fit still counts: the next run doesn't refit for it
+
+
+def test_a_run_records_who_is_ruled_out_but_not_a_missed_practice(synthetic, monkeypatch):
+    a, b, c = (f"{TEAMS[0]}_{r}" for r in list(ROLES)[:3])
+    monkeypatch.setattr(pipeline, "week_status", lambda inj: {a: "Out", b: "DNP", c: "Questionable"})
+    monkeypatch.setattr(pipeline.data, "load_injuries", lambda season: pd.DataFrame(
+        [dict(week=5, gsis_id=a, team=TEAMS[0], report_status="Out")]))
+    with SessionLocal() as s:
+        assert s.get(Run, pipeline.run_projections(log=lambda m: None)).variance["_out"] == [a]
