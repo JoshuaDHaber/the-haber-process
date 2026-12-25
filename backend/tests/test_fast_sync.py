@@ -197,7 +197,8 @@ def test_the_saved_redistribution_share_keeps_full_precision_so_reuse_changes_no
     assert out["rho"]["rush"] == 0.3980493 and out["rho_fit"]["rush"] == 0.61234567891
 
 
-WINDY = {"pass": dict(wind=-0.02, cold=0.0), "rec": dict(wind=-0.01, cold=0.0), "rush": dict(wind=0.01, cold=0.0)}
+WINDY = {"pass": dict(wind=-0.02, cold=0.0), "rec": dict(wind=-0.01, cold=0.0), "rush": dict(wind=0.01, cold=0.0),
+         "recs": dict(wind=-0.015, cold=0.0), "ptd": dict(wind=-0.005, cold=0.0)}
 
 
 def _outdoor_schedule(monkeypatch, wind):
@@ -231,7 +232,7 @@ def test_forecast_wind_scales_projections_and_is_stored_with_the_run(synthetic, 
     windy = _by_kind(rid)
     assert any("Using the saved calibration" in m for m in log)
     for (pid, kind), (mu, f) in windy.items():
-        expect = {"pass": 0.8, "rec": 0.9, "rush": 1.1, "td": 1.0}.get(kind)
+        expect = {"pass": 0.8, "rec": 0.9, "rush": 1.1, "recs": 0.85, "ptd": 0.95, "td": 1.0}.get(kind)
         if expect is not None:
             assert f == pytest.approx(expect) and mu == pytest.approx(calm[(pid, kind)][0] * expect)
         assert calm[(pid, kind)][1] == 1.0                                # under 10 mph: untouched
@@ -248,6 +249,17 @@ def test_a_calibration_from_before_weather_is_refit(synthetic):
     with SessionLocal() as s:
         run = s.get(Run, first)
         run.variance = {k: v for k, v in run.variance.items() if k != "_weather"}
+        s.commit()
+    assert pipeline.reusable_calibration(2026) is None
+
+
+def test_a_calibration_from_before_weather_reached_receptions_is_refit(synthetic):
+    first = pipeline.run_projections(log=lambda m: None)
+    assert pipeline.reusable_calibration(2026) is not None
+    with SessionLocal() as s:
+        run = s.get(Run, first)
+        coef = {k: v for k, v in run.variance["_weather"]["coef"].items() if k != "recs"}
+        run.variance = {**run.variance, "_weather": {**run.variance["_weather"], "coef": coef}}
         s.commit()
     assert pipeline.reusable_calibration(2026) is None
 

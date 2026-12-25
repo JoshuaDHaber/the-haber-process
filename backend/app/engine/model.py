@@ -10,7 +10,7 @@ longest reception = the expected best of the projected catches, each drawn from 
   * efficiency: recency-weighted, heavily shrunk toward the position mean
   * opponent: shrunk yards-allowed-per-game factor vs. league average
   * game script: team spread nudges rush volume up (favorites) / pass volume down
-  * weather: at outdoor stadiums, wind and cold scale yardage by factors fitted on the backtest (engine/weather.py)
+  * weather: at outdoor stadiums, wind, cold and game-day rain scale yardage, receptions and passing TDs (engine/weather.py)
 The spread and shape of outcomes come from the walk-forward backtest of this same model: the typical error
 (a robust spread, binned by projection size) and the empirical distribution of standardized errors. So the
 chance of beating a line matches how often actual yardage beat the projection, including skew and blow-up

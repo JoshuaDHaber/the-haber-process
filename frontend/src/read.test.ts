@@ -43,6 +43,13 @@ describe("the game rundown", () => {
     expect(s[2]).toBe("Kyren Williams gets 30% of LA's touches inside the 20, with a 13% chance of 2+ TDs.");
     expect(s[3]).toBe("The board's best play here: Tyler Higbee Under 3.5 receptions at -136 (FanDuel), +4.7% EV, one of 2 +EV props for this game.");
   });
+  it("mentions strong wind and the rain that was applied, not rain that waits for game day", () => {
+    const wx = (o: object) => gameRundown({ league: "nfl", picks: [], weather: { indoor: false, source: "forecast", wind: 11, factors: { pass: 0.85 }, ...o } as never });
+    expect(wx({ rain_applied: 0.27 })).toEqual(['About 0.3" of rain at kickoff takes 15% off the passing projections.']);
+    expect(wx({ rain_applied: 0.27, wind: 18 })).toEqual(['Wind of 18 mph and about 0.3" of rain at kickoff take 15% off the passing projections.']);
+    expect(wx({ wind: 18 })).toEqual(["Wind of 18 mph at kickoff takes 15% off the passing projections."]);
+    expect(wx({ rain_applied: null })).toEqual([]);
+  });
   it("still says something with no context and no props", () => {
     expect(gameRundown({ league: "nba", ml, picks: [] })).toEqual(["LA is a 2.5-point favorite over GB: 57% to win.", "The model is higher on LA than the books (64% vs 56%)."]);
   });

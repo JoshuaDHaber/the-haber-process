@@ -104,9 +104,12 @@ export function gameRundown({ league, ml, ctx, picks, weather }: RundownInput): 
     const b20 = ml?.blowout?.chances.find((c) => c.margin === 20);
     if (b20 && b20.p >= 0.25) out.push(`A ${pct(b20.p, 0)} chance it's decided by 20+, when starters can sit the fourth quarter.`);
   }
-  if (weather && !weather.indoor && weather.source === "forecast" && weather.wind != null && weather.wind >= 15) {
+  if (weather && !weather.indoor && weather.source === "forecast") {
     const f = weather.factors ?? {};
-    out.push(`Wind of ${Math.round(weather.wind)} mph at kickoff${f.pass != null && f.pass < 0.99 ? ` takes ${pctOff(f.pass)} off the passing projections` : ""}.`);
+    const parts = [(weather.wind ?? 0) >= 15 ? `wind of ${Math.round(weather.wind!)} mph` : "",
+      (weather.rain_applied ?? 0) >= 0.1 ? `about ${weather.rain_applied!.toFixed(1)}" of rain` : ""].filter(Boolean);
+    const said = parts.join(" and ");
+    if (said) out.push(`${said[0].toUpperCase()}${said.slice(1)} at kickoff${f.pass != null && f.pass < 0.99 ? ` ${parts.length > 1 ? "take" : "takes"} ${pctOff(f.pass)} off the passing projections` : ""}.`);
   }
   const rows = (ctx?.teams ?? []).flatMap((t) => t.players);
   const riser = rows.filter((r) => r.tgt_trend > 0 && r.tgt_prior != null).sort((a, b) => (b.tgt_l5 - b.tgt_prior!) - (a.tgt_l5 - a.tgt_prior!))[0];

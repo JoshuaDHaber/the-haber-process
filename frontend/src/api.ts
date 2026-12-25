@@ -46,22 +46,24 @@ export interface BacktestStat {
   n: number; mae_model: number; mae_naive: number; bias: number; metric?: "mae" | "brier" | "rmse"; calibration?: CalibrationBin[];
   mae_market?: number | null; mae_model_market_games?: number | null; n_market?: number | null;  // moneyline: vs the closing line
 }
-/** Kickoff weather at the stadium (outdoor games), and the multiplier it puts on each market's yardage. */
+/** Kickoff weather at the stadium (outdoor games), and the multiplier it puts on each market. */
 export interface GameWeather {
   stadium: string; roof: string; indoor: boolean;
   source: "forecast" | "indoor" | "none";
   temp: number | null; wind: number | null; gust: number | null;   // °F and mph, three hours from kickoff
   wind_dir?: number | null;   // degrees the wind blows FROM (0 = north)
   sky?: string | null;        // "Partly cloudy", "Rain showers", ...
-  precip_prob: number | null; precip: number | null; snow: number | null;  // shown, not applied
+  precip_prob: number | null; precip: number | null; snow: number | null;
+  rain_applied?: number | null;   // inches of rain in the factors; null before game day or when the source gives no amount
   fetched_at: string | null;
   provider?: string | null;   // Open-Meteo, or the National Weather Service as a US fallback
-  factors: Partial<Record<"rush" | "rec" | "pass", number>>;
+  factors: Partial<Record<"rush" | "rec" | "pass" | "recs" | "ptd", number>>;
 }
 /** The fitted weather effect (per mph of wind over wind_from, per degree under cold_from) and what it did in the backtest. */
 export interface WeatherFit {
   coef: Record<string, { wind: number; cold: number; wind_raw: number; cold_raw: number; wind_se: number | null; cold_se: number | null; n: number; shared?: boolean }>;
   wind_from: number; cold_from: number;
+  rain?: Record<string, number>; rain_cap?: number;   // fixed change per inch of game-day rain, up to rain_cap inches
   by_kind: Record<string, { n: number; bias_before: number; bias_after: number; mae_before: number; mae_after: number }>;
 }
 /** A team's record this season: "5-2", or "5-2-1" with ties. */

@@ -71,24 +71,30 @@ const pctPer = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixe
 function WeatherCard({ fit, games }: { fit: NonNullable<Meta["weather"]>; games: Meta["games"] }) {
   const c = fit.coef;
   const air = c.pass ?? c.rec;
-  const label: Record<string, string> = { pass: "Passing", rec: "Receiving", rush: "Rushing" };
+  const label: Record<string, string> = { pass: "Passing", rec: "Receiving", rush: "Rushing", recs: "Receptions", ptd: "Passing TDs" };
+  const perTenth = (k: string) => pctPer((fit.rain?.[k] ?? 0) / 10);
   const outdoor = games.filter((g) => g.weather && !g.weather.indoor);
+  const small = (k: string) => (k === "recs" || k === "ptd" ? 2 : 1);   // counts, not yards
   const providers = [...new Set(outdoor.map((g) => g.weather!.provider).filter(Boolean))];
   return (
     <div className="card prose">
       <h3>Weather</h3>
       <p>
-        At outdoor stadiums, yardage projections are scaled for kickoff wind and cold, using effects fitted on the backtest's own misses.
+        At outdoor stadiums, projections are scaled for kickoff wind and cold, using effects fitted on the backtest's own misses.
         {air && <> Passing and receiving: <b>{pctPer(air.wind)} per mph</b> of wind over {fit.wind_from} mph and {pctPer(air.cold)} per degree under {fit.cold_from}°F.</>}
         {c.rush && <> Rushing: {pctPer(c.rush.wind)} per mph of wind.</>}
-        {" "}Each effect is shrunk toward zero by how noisy it is. Domes, closed and retractable roofs get no adjustment; rain and snow are shown but not applied (there's no history of them to fit).
+        {c.recs && <> Receptions: {pctPer(c.recs.wind)} per mph of wind.</>}
+        {c.ptd && <> Passing TDs: {pctPer(c.ptd.wind)} per mph of wind.</>}
+        {" "}Each effect is shrunk toward zero by how noisy it is.
+        {fit.rain && <> On game day, forecast rain counts too: per 0.1 inches, <b>{perTenth("pass")}</b> passing and receiving yards, {perTenth("recs")} receptions and {perTenth("ptd")} passing TDs, up to {fit.rain_cap} inches (from 86 rainy games since 2018; the table below covers wind and cold only).</>}
+        {" "}Domes, closed and retractable roofs get no adjustment; snow is shown but not applied.
       </p>
       {Object.keys(fit.by_kind).length > 0 && (
         <table className="calib" aria-label="Weather adjustment in the backtest">
           <thead><tr><th>Market</th><th>Games moved</th><th>Bias before → after</th><th>MAE before → after</th></tr></thead>
           <tbody>
             {Object.entries(fit.by_kind).map(([k, b]) => (
-              <tr key={k}><td>{label[k] ?? k}</td><td>{b.n}</td><td>{signed(b.bias_before)} → {signed(b.bias_after)}</td><td>{b.mae_before.toFixed(1)} → {b.mae_after.toFixed(1)}</td></tr>
+              <tr key={k}><td>{label[k] ?? k}</td><td>{b.n}</td><td>{signed(b.bias_before, small(k))} → {signed(b.bias_after, small(k))}</td><td>{b.mae_before.toFixed(small(k))} → {b.mae_after.toFixed(small(k))}</td></tr>
             ))}
           </tbody>
         </table>
