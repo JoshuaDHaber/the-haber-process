@@ -352,11 +352,13 @@ def test_a_regular_ruled_out_after_the_fetch_makes_a_games_main_lines_stale(week
     assert g["need_main"] == sorted(pipeline.ALL_MARKETS) and g["alt_kinds"] == [] and g["credits"] == 11
 
 
-def test_the_ruled_out_refetch_happens_once(week98, clean_and_stub):
+def test_the_ruled_out_refetch_happens_once(week98, clean_and_stub, monkeypatch):
     week98(TUE, [], [("starter", "rush", 10.5)])
     week98(THU, ["starter"])
     logs = []
-    pipeline.refresh_odds("missing", log=logs.append)                # real clock: before or after THU, the lines get a new time
+    plan = pipeline.sync_plan                                        # planned as of THU: by the real clock the game has kicked off
+    monkeypatch.setattr(pipeline, "sync_plan", lambda s, games, mode, now=THU: plan(s, games, mode, now=now))
+    pipeline.refresh_odds("missing", log=logs.append)
     assert len(clean_and_stub) == 1 and any("before Starter was ruled out" in m for m in logs)
     with SessionLocal() as s:
         s.query(OddsLine).update({"fetched_at": THU + timedelta(seconds=5)}); s.commit()
