@@ -5,13 +5,22 @@ the walk-forward backtest's own misses: per market, the relative miss is regress
 cold below COLD_FROM degrees F, and each slope is shrunk toward zero by its own noise (b * b^2 / (b^2 + se^2)), so a
 weak signal moves projections little. Receiving yards are passing yards split among receivers, so those two markets
 share one effect (their fits averaged by precision). In the 2024-26 backtest, strong wind came with clearly fewer passing and
-receiving yards and somewhat more rushing yards; cold took a few percent off passing.
+receiving yards and somewhat more rushing yards; cold took a few percent off passing. Receptions and passing
+touchdowns are fitted the same way, each on its own misses.
+
+Rain is applied too, but with fixed slopes (RAIN), not refitted each week: nflverse records no rainfall, and the
+backtest's two seasons hold only about 20 rainy games. The slopes come from the walk-forward misses of 2018 to 2026
+week 15 against Open-Meteo's archived hourly rain (86 outdoor games with 0.1 inches or more in the three hours from
+kickoff), fitted alongside wind and cold with errors clustered by game. Wind and rain simply add: a wind x rain term
+didn't improve games it hadn't seen. Rain counts only on game day, because day-ahead forecasts showed no link
+to yards or receptions. Rushing showed no reliable effect.
 
 Forecasts come from Open-Meteo (free, no key): the average temperature and wind over the three hours from kickoff,
 plus gusts and precipitation. Open-Meteo may refuse shared cloud hosts (rate limits), so US stadiums fall back to the
 National Weather Service's hourly forecast (also free; about a week ahead, without gusts or amounts), and any stadium,
-international ones included, finally to MET Norway (free, worldwide, about nine days ahead; 6-hourly beyond two days). Precipitation is
-shown but not applied: nflverse has no history of it to fit against. Domes and closed retractable roofs get no adjustment.
+international ones included, finally to MET Norway (free, worldwide, about nine days ahead; 6-hourly beyond two days). The
+National Weather Service gives no rain amount, so its games get no rain adjustment. Snow is shown but not applied. Domes
+and closed retractable roofs get no adjustment.
 """
 import re
 import time
@@ -24,7 +33,11 @@ import requests
 WIND_FROM = 10.0       # mph: wind below this has no measurable effect
 COLD_FROM = 45.0       # degrees F
 FACTOR_RANGE = (0.75, 1.25)
-KINDS = ("rush", "rec", "pass")
+KINDS = ("rush", "rec", "pass", "recs", "ptd")
+RAIN_CAP = 0.5         # inches over the three hours from kickoff: few games had more, so the effect stops growing there
+# change per inch of rain: the fitted slope (yards -0.52, shared by passing and receiving; receptions -0.59; passing TDs
+# -0.77), shrunk by its own noise like wind and cold, then x 0.8 because a game-day forecast only partly predicts what falls
+RAIN = {"pass": -0.40, "rec": -0.40, "recs": -0.46, "ptd": -0.56}
 OUTDOOR = {"outdoors", "open"}
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 FORECAST_DAYS = 16     # Open-Meteo's horizon
@@ -89,17 +102,28 @@ def _excess(temp, wind):
     return max(float(wind) - WIND_FROM, 0.0), max(COLD_FROM - float(temp), 0.0)
 
 
-def factor(coef: dict, kind: str, temp, wind) -> float:
-    """Multiplier on a yardage projection (1.0: no effect, or no weather)."""
+def rain_amount(w: dict):
+    """Inches of rain in a forecast; None when the source gives no amount. A forecast with snow counts as no rain:
+    its precipitation is (partly) the snow's water, which the rain slopes weren't fitted on."""
+    if w.get("precip") is None:
+        return None
+    if (w.get("snow") or 0) > 0 or re.search("snow|sleet", w.get("sky") or "", re.I):
+        return 0.0
+    return float(w["precip"])
+
+
+def factor(coef: dict, kind: str, temp, wind, rain=None) -> float:
+    """Multiplier on a projection (1.0: no effect, or no weather). rain: inches to apply, None or 0 for none."""
     c = (coef or {}).get(kind)
     if not c or temp is None or wind is None or pd.isna(temp) or pd.isna(wind):
         return 1.0
     w, k = _excess(temp, wind)
-    return float(np.clip(1.0 + c["wind"] * w + c["cold"] * k, *FACTOR_RANGE))
+    r = RAIN.get(kind, 0.0) * min(max(rain or 0.0, 0.0), RAIN_CAP)
+    return float(np.clip(1.0 + c["wind"] * w + c["cold"] * k + r, *FACTOR_RANGE))
 
 
-def factors(coef: dict, temp, wind) -> dict:
-    return {k: factor(coef, k, temp, wind) for k in KINDS}
+def factors(coef: dict, temp, wind, rain=None) -> dict:
+    return {k: factor(coef, k, temp, wind, rain) for k in KINDS}
 
 
 def _shrink(b, se):
@@ -163,7 +187,7 @@ def summary(bt: pd.DataFrame, coef: dict) -> dict:
             before = g.mu / g.wx
             by_kind[kind] = dict(n=int(len(g)), bias_before=float((g.actual - before).mean()), bias_after=float((g.actual - g.mu).mean()),
                                  mae_before=float((g.actual - before).abs().mean()), mae_after=float((g.actual - g.mu).abs().mean()))
-    return dict(coef=coef, wind_from=WIND_FROM, cold_from=COLD_FROM, by_kind=by_kind)
+    return dict(coef=coef, wind_from=WIND_FROM, cold_from=COLD_FROM, rain=RAIN, rain_cap=RAIN_CAP, by_kind=by_kind)
 
 
 # WMO weather codes (Open-Meteo) -> short sky description; the most severe code in the kickoff window is shown
@@ -358,8 +382,10 @@ def fetch_point(lat: float, lon: float, day: str, gametime, get=requests.get, us
 def forecast(games: pd.DataFrame, coef: dict, log=print, today: date = None, get=requests.get) -> dict:
     """game_id -> weather for each upcoming game: roof, forecast (outdoors only) and the per-market multipliers.
 
+    Rain is applied (and rain_applied set to the inches) only for games kicking off today. Days are US Eastern, like the
+    schedule's: on a UTC host an evening game would otherwise be yesterday's before it kicked off.
     A failed or out-of-range forecast leaves that game unadjusted; it never stops a model run."""
-    today = today or date.today()
+    today = today or _eastern(datetime.now(timezone.utc)).date()
     out = {}
     if "stadium_id" not in games.columns:
         return out
@@ -369,7 +395,7 @@ def forecast(games: pd.DataFrame, coef: dict, log=print, today: date = None, get
         sid = venue(getattr(g, "stadium_id", None), getattr(g, "stadium", None))
         rf = roof(sid, getattr(g, "roof", None))
         w = dict(stadium=getattr(g, "stadium", None) or "", roof=rf, indoor=rf not in OUTDOOR, source="indoor" if rf not in OUTDOOR else "none",
-                 temp=None, wind=None, gust=None, wind_dir=None, sky=None, precip_prob=None, precip=None, snow=None, fetched_at=None, provider=None,
+                 temp=None, wind=None, gust=None, wind_dir=None, sky=None, precip_prob=None, precip=None, snow=None, rain_applied=None, fetched_at=None, provider=None,
                  factors={k: 1.0 for k in KINDS})
         out[g.game_id] = w
         if w["indoor"] or sid not in STADIUMS:
@@ -387,6 +413,7 @@ def forecast(games: pd.DataFrame, coef: dict, log=print, today: date = None, get
             log(f"  weather for {g.game_id} unavailable ({e if isinstance(e, ValueError) else _why(e)})")
             continue
         if w["temp"] is not None and w["wind"] is not None:
-            w["factors"] = factors(coef, w["temp"], w["wind"])
+            w["rain_applied"] = rain_amount(w) if days_out == 0 else None
+            w["factors"] = factors(coef, w["temp"], w["wind"], w["rain_applied"])
         time.sleep(0.05)  # be polite to free APIs
     return out

@@ -133,7 +133,11 @@ function WeatherCard({ game, fit, onClose }: { game: Game; fit?: WeatherFit | nu
     );
   }
 
-  const air = wxEffect(w.factors.pass), rush = wxEffect(w.factors.rush);
+  // receptions and passing TDs are missing from runs made before weather reached them
+  const effects = ([["passing & receiving", w.factors.pass], ["receptions", w.factors.recs], ["passing TDs", w.factors.ptd], ["rushing", w.factors.rush]] as const)
+    .filter(([, f]) => f != null).map(([name, f]) => ({ name, f: f!, text: wxEffect(f) }));
+  const moved = effects.some((e) => e.text);
+  const rainWaits = w.rain_applied == null && (w.precip_prob ?? 0) >= 30;
   const gusty = w.gust != null && w.gust >= w.wind + 5;
   return (
     <section className="card gw" aria-label="Game weather">
@@ -153,16 +157,19 @@ function WeatherCard({ game, fit, onClose }: { game: Game; fit?: WeatherFit | nu
           {w.precip_prob != null || w.precip == null
             ? <div><dt>Rain chance</dt><dd>{w.precip_prob != null ? `${Math.round(w.precip_prob)}%` : "–"}</dd></div>
             : <div><dt>Rain</dt><dd>{w.precip < 0.01 ? "None" : `${w.precip.toFixed(2)}"`}</dd></div>}
+          {w.precip_prob != null && (w.rain_applied ?? 0) >= 0.01 && <div><dt>Rain</dt><dd>{w.rain_applied!.toFixed(2)}"</dd></div>}
           {(w.snow ?? 0) > 0.05 && <div><dt>Snow</dt><dd>{w.snow!.toFixed(1)}"</dd></div>}
         </dl>
       </div>
-      <div className={`gw-effect${air || rush ? " on" : ""}`}>
-        {air || rush ? (
-          <>Model adjustment: <b className={air && w.factors.pass! < 1 ? "under" : "over"}>passing &amp; receiving {air ?? "±0%"}</b>
-            {" · "}<b className={rush && w.factors.rush! > 1 ? "over" : ""}>rushing {rush ?? "±0%"}</b></>
+      <div className={`gw-effect${moved ? " on" : ""}`}>
+        {moved ? (
+          <>Model adjustment: {effects.map((e, i) => (
+            <span key={e.name}>{i > 0 && " · "}<b className={!e.text ? "" : e.f < 1 ? "under" : "over"}>{e.name} {e.text ?? "±0%"}</b></span>
+          ))}</>
         ) : (
-          <>No adjustment: wind under {fit?.wind_from ?? 10} mph and warmer than {fit?.cold_from ?? 45}°F don't move yardage.</>
+          <>No adjustment: wind under {fit?.wind_from ?? 10} mph and warmer than {fit?.cold_from ?? 45}°F don't move projections.</>
         )}
+        {rainWaits && <> Rain is added on game day, once the forecast gives an amount.</>}
       </div>
       <p className="gw-foot mut">
         Average over the three hours from kickoff{w.provider ? ` · ${w.provider}` : ""}{w.fetched_at ? ` · fetched ${timeAgo(w.fetched_at)}` : ""}

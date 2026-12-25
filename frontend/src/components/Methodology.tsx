@@ -21,7 +21,7 @@ export default function Methodology({ league = "nfl" }: { league?: League }) {
       ) : (
         <p>
           Yards (and receptions) = volume × efficiency, recency-weighted and shrunk to position means, adjusted for opponent, game script and, at outdoor
-          stadiums, kickoff wind and cold.
+          stadiums, kickoff wind, cold and game-day rain.
         </p>
       )}
       <p>

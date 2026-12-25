@@ -48,11 +48,12 @@ class GameWeather(BaseModel):
     wind_dir: Optional[float] = None  # degrees the wind blows FROM (0 = north), averaged over the window
     sky: Optional[str] = None         # e.g. "Partly cloudy", "Rain showers"
     precip_prob: Optional[float] = None  # %, highest in the window
-    precip: Optional[float] = None    # inches; shown, not applied (no history to fit it on)
+    precip: Optional[float] = None    # inches over the window
+    rain_applied: Optional[float] = None  # inches of rain in the factors; None before game day or without an amount
     snow: Optional[float] = None
     fetched_at: Optional[str] = None
     provider: Optional[str] = None    # Open-Meteo | National Weather Service
-    factors: dict[str, float] = {}    # per market: multiplier applied to yardage projections
+    factors: dict[str, float] = {}    # per market: multiplier applied to projections
 
 
 class TeamRecord(BaseModel):

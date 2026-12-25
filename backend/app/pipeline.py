@@ -56,6 +56,8 @@ def reusable_calibration(season: int, now: datetime = None, week: Optional[int] 
             return None  # fitted before a market existed (e.g. receptions, passing TDs)
         if not isinstance((v.get("_weather") or {}).get("coef"), dict):
             return None  # fitted before weather was modeled
+        if not set(wxm.KINDS) <= set(v["_weather"]["coef"]):
+            return None  # fitted before weather reached every market it scales now (receptions, passing TDs)
         if not isinstance((v.get("_correlation") or {}).get("pairs"), dict):
             return None  # fitted before same-game correlations
         if "_q1" not in v:

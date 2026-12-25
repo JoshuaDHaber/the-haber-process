@@ -252,3 +252,57 @@ def test_a_us_game_falls_through_to_met_norway_when_both_us_sources_fail():
 
     out = wx.forecast(games().iloc[[0]], COEF, log=lambda m: None, today=date(2026, 10, 6), get=get)
     assert out["2026_06_AAA_BUF"]["provider"] == "MET Norway"
+
+
+ZERO = {k: dict(wind=0.0, cold=0.0) for k in wx.KINDS}
+
+
+def test_rain_adds_to_wind_is_capped_and_leaves_rushing_alone():
+    dry, wet = wx.factors(COEF | {"recs": ZERO["recs"], "ptd": ZERO["ptd"]}, 70, 15), \
+        wx.factors(COEF | {"recs": ZERO["recs"], "ptd": ZERO["ptd"]}, 70, 15, 0.2)
+    for k in ("pass", "rec", "recs", "ptd"):
+        assert wet[k] == pytest.approx(dry[k] + wx.RAIN[k] * 0.2) and wet[k] < dry[k]
+    assert wet["rush"] == dry["rush"]
+    assert wx.factor(ZERO, "pass", 70, 5, 3.0) == pytest.approx(1 + wx.RAIN["pass"] * wx.RAIN_CAP)
+    assert wx.factor(ZERO, "pass", 70, 5, None) == 1.0
+    assert wx.factor(COEF, "pass", 20, 25, 0.5) == wx.FACTOR_RANGE[0]
+
+
+def test_rain_amount_ignores_snow_and_missing_amounts():
+    assert wx.rain_amount(dict(precip=0.3, snow=0.0, sky="Rain")) == 0.3
+    assert wx.rain_amount(dict(precip=0.3, snow=0.4, sky="Snow")) == 0.0
+    assert wx.rain_amount(dict(precip=0.3, snow=None, sky="Light sleet")) == 0.0    # MET Norway gives no snow depth
+    assert wx.rain_amount(dict(precip=None, snow=None, sky="Rain Likely")) is None  # the NWS gives no amount
+
+
+def test_rain_counts_on_game_day_only():
+    def get(url, params=None, timeout=0):
+        return FakeResp(hourly(params["start_date"], [60.0] * 24, [5.0] * 24))       # 0.01 inches an hour
+
+    def buf(day):
+        return wx.forecast(games(), ZERO, log=lambda m: None, today=day, get=get)["2026_06_AAA_BUF"]
+
+    before, day_of = buf(date(2026, 10, 10)), buf(date(2026, 10, 11))
+    assert before["precip"] == pytest.approx(0.03) and before["rain_applied"] is None and before["factors"]["pass"] == 1.0
+    assert day_of["rain_applied"] == pytest.approx(0.03)
+    assert day_of["factors"]["pass"] == pytest.approx(1 + wx.RAIN["pass"] * 0.03) and day_of["factors"]["rush"] == 1.0
+
+
+def test_an_evening_game_is_still_today_after_midnight_utc(monkeypatch):
+    class Clock(wx.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 10, 12, 0, 10, tzinfo=tz)                               # 8:10 pm Eastern on Oct 11
+
+    monkeypatch.setattr(wx, "datetime", Clock)
+    g = games().iloc[[0]].assign(gametime="20:20")
+    out = wx.forecast(g, ZERO, log=lambda m: None, get=lambda url, params=None, timeout=0:
+                      FakeResp(hourly(params["start_date"], [60.0] * 24, [5.0] * 24)))
+    assert out["2026_06_AAA_BUF"]["rain_applied"] == pytest.approx(0.03)
+
+
+def test_receptions_and_passing_tds_get_their_own_effect():
+    bt = pd.concat([_bt(-0.03, seed=1), _bt(-0.02, seed=2).assign(kind="recs")], ignore_index=True)
+    c = wx.fit(bt)
+    assert c["recs"]["wind"] == pytest.approx(-0.02, abs=0.006) and "shared" not in c["recs"]
+    assert c["ptd"]["n"] == 0 and c["ptd"]["wind"] == 0.0
