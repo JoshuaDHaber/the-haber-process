@@ -515,7 +515,8 @@ def moneylines(book: Optional[str] = None, market_weight: Optional[float] = Quer
     """Both teams' win chances for every game of the week (model, market, blend), with the best moneyline and its EV,
     and each side's early-win token (it pays once the team goes up by lead_by)."""
     run = latest_run(db)
-    return lead.token(build_moneylines(db, run, market_weight, book), run.teams if run and run.teams else {}, lead_by)
+    return lead.token(build_moneylines(db, run, market_weight, book), run.teams if run and run.teams else {}, lead_by,
+                      early_win.LOSE_DEFAULT)
 
 
 def build_moneylines(db: Session, run: Optional[Run], market_weight: Optional[float] = None, book: Optional[str] = None) -> list[dict]:

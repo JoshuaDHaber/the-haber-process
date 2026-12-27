@@ -2,14 +2,14 @@
 
 FanDuel's NFL early-win promo pays a moneyline as a winner once the team goes up 17, so the bet cashes if the team goes
 up 17 OR wins. The math is the NBA's (nba/lead.py: the home margin as a drifting Brownian path, an overshoot allowance
-for scores that jump, and separate settings for going up and still losing), fitted here on NFL games.
+for scores that jump, and a separate curve for losing after going up), fitted here on NFL games.
 
 History: each regular-season game's largest lead for both sides, from play-by-play (data.load_leads: the score after
 every play) since LEADS_FIRST_SEASON, with the nflverse closing spread. Seasons older than the model's own three keep
 only that small cut on disk.
 
 Walk-forward over 2021 to 2026 (main()): up 17 is predicted 21.6% against 21.0% actual, within about 2 points in every
-spread band, and up 17 and still lost 0.8% against 0.8%. Smaller leads run high (up 10: 48% against 43%): touchdowns
+spread band, and up 17 and still lost 0.9% against 0.9%. Smaller leads run high (up 10: 48% against 43%): touchdowns
 jump the score by 7, which one overshoot allowance can't fit at every lead, so the page offers 14 and up.
 """
 import numpy as np
@@ -20,6 +20,8 @@ from ..nba import lead
 THRESHOLD = 17            # FanDuel's NFL early win: up by 17
 LEADS = (14, 17, 21)      # the leads the page offers (smaller ones run high, see above)
 LEADS_FIRST_SEASON = 2018
+# lead.LOSE_DEFAULT's settings on 2018-2025 NFL games: an NFL team up 17 gives it back far less often than an NBA team up 10
+LOSE_DEFAULT = dict(l0=-0.03, ls=-1.31, lt=-1.72)
 
 
 def history(sched: pd.DataFrame, leads: pd.DataFrame) -> pd.DataFrame:
@@ -34,7 +36,7 @@ def history(sched: pd.DataFrame, leads: pd.DataFrame) -> pd.DataFrame:
 
 
 def fit(df: pd.DataFrame) -> dict:
-    """The lead path and went-up-and-lost settings (nba/lead.fit). NFL spreads are unbiased and the game-to-game spread
+    """The lead path and losing-from-there curve (nba/lead.fit). NFL spreads are unbiased and the game-to-game spread
     doesn't drift the way NBA scoring does, so no bias and no recent rescale."""
     return lead.fit(df, {"bias": 0.0}, np.ones(len(df)))
 
@@ -49,7 +51,7 @@ def project(df: pd.DataFrame, teams: dict, season: int) -> tuple[dict, dict]:
         if g.get("spread") is None:
             continue
         drift, sd = lead.path(lf, [float(g["spread"])], 0.0, 1.0)
-        out[gid] = dict(mu=float(drift[0]), sd=float(sd[0]), **{k: lf[k] for k in lead.FIT_KEYS}, games=lf["n"],
+        out[gid] = dict(mu=float(drift[0]), sd=float(sd[0]), spread=float(g["spread"]), **{k: lf[k] for k in lead.FIT_KEYS}, games=lf["n"],
                         season={t: rec.get(t, []) for t in (g["home"], g["away"])})
     return out, lf
 
@@ -66,7 +68,7 @@ def walk_forward(df: pd.DataFrame, first_test: int, thresholds=(10, 14, THRESHOL
         for d, spread, lead_, won in ((drift, s, te.home_lead, te.margin > 0), (-drift, -s, te.away_lead, te.margin < 0)):
             o = pd.DataFrame({"season": season, "spread": spread, "lead": lead_.to_numpy(), "won": won.to_numpy()})
             for t in thresholds:
-                o[f"p_lead{t}"], o[f"p_lost{t}"] = lead.chances(lf, t, d, sd)
+                o[f"p_lead{t}"], o[f"p_lost{t}"] = lead.chances(lf, t, d, sd, spread)
             out.append(o)
     return pd.concat(out, ignore_index=True)
 

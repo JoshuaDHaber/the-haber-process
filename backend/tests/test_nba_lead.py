@@ -34,7 +34,6 @@ def test_lead_chances_match_simulated_paths():
     for mu in (-8.0, 0.0, 6.0):
         x = _paths(mu, 13.0)
         assert abs(lead.p_lead(10, mu, 13.0, GRID) - (x.max(axis=1) >= 10).mean()) < 0.01
-        assert abs(lead.p_lead_then_lose(10, mu, 13.0, GRID) - ((x.max(axis=1) >= 10) & (x[:, -1] < 0)).mean()) < 0.01
     # the away team's chance is the home formula with the drift flipped
     assert abs(lead.p_lead(10, -5.0, 13.0, GRID) - ((-_paths(5.0, 13.0)).max(axis=1) >= 10).mean()) < 0.01
 
@@ -45,8 +44,6 @@ def test_lead_chances_behave_at_the_edges():
     assert lead.p_lead(10, 30.0, 13.0, 0) > 0.95 and lead.p_lead(10, -30.0, 13.0, 0) < 0.05
     assert np.isfinite(lead.p_lead(40, 25.0, 6.0, 0))                  # no overflow on a huge spread
     assert lead.p_lead(10, 0.0, 13.0, 1.0) > lead.p_lead(10, 0.0, 13.0, 0)   # the overshoot allowance lowers the bar
-    up, lost = lead.p_lead(10, 5.0, 13.0, 0), lead.p_lead_then_lose(10, 5.0, 13.0, 0)
-    assert 0 < lost < up
 
 
 def test_fit_recovers_the_path_spread_and_drift():
@@ -55,9 +52,32 @@ def test_fit_recovers_the_path_spread_and_drift():
     assert abs(np.exp(f["a"]) - 14.3) < 0.8 and abs(f["c"] - GRID * 1.1) < 0.6
     drift, _ = lead.path(f, [-10.0, -5.0, 5.0, 10.0], 0.0, 1.0)   # m and q trade off; the drift they give is what's identified
     np.testing.assert_allclose(drift, [-10.0, -5.0, 5.0, 10.0], atol=1.0)
-    # these paths don't come back any more than a Brownian path does, so going up and losing needs no adjustment
-    up, lost = lead.chances(f, 10, -4.0, 14.3)
-    assert abs(lost - lead.p_lead_then_lose(10, -4.0, 14.3, f["c"])) < 0.03 and f["n"] == len(df)
+    assert f["n"] == len(df)
+
+
+def test_went_up_and_lost_tracks_the_real_rate_for_every_size_of_underdog():
+    df = _games(n=12000, k=1.1, steps=200)
+    f = lead.fit(df, FLAT, np.ones(len(df)))
+    s = np.r_[df.spread_line, -df.spread_line]
+    lost_up = np.r_[(df.home_lead >= 10) & (df.margin < 0), (df.away_lead >= 10) & (df.margin > 0)]
+    drift, sd = lead.path(f, s, 0.0, 1.0)
+    up, lost = lead.chances(f, 10, drift, sd, s)
+    for lo, hi in ((-12.5, -9), (-9, -5), (-5, 0), (0, 5), (5, 12.5)):
+        b = (s >= lo) & (s < hi)
+        assert abs(lost[b].mean() - lost_up[b].mean()) < 0.02
+    # the bigger the underdog, the likelier it gives the lead back; and it can't go up and lose more often than it goes up
+    assert lead.p_lose_from(f, 10, -12.0) > lead.p_lose_from(f, 10, -4.0) > lead.p_lose_from(f, 10, 8.0) and (lost < up).all()
+
+
+def test_a_run_stored_before_the_losing_curve_prices_with_the_default_one():
+    old = dict(mu=-11.0, sd=14.5, c=1.6, hl_k=0.22, hl_m=1.2, hl_c=0.7, games=10000, season={})
+    new = dict(old, spread=-10.5, **lead.LOSE_DEFAULT)
+
+    def cash(teams):
+        side = dict(team="BOS", home=True, prob=0.2, odds=350)
+        return lead.token([dict(game_id="g", sides=[side])], {"g": teams})[0]["sides"][0]["token"]["p_cash"]
+    assert cash(dict(spread=-10.5, lead=old)) == cash(dict(spread=-10.5, lead=new))
+    assert 0.33 < cash(dict(spread=-10.5, lead=old)) < 0.38   # 10.5-point dogs cash about a third of the time, not 40%+
 
 
 def test_walk_forward_scores_later_seasons():

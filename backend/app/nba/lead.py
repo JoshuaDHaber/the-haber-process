@@ -14,11 +14,13 @@ N - c (c makes up for the score moving in 2s and 3s: a jump overshoots the line 
   more often than they do (31% against 23% for 10-point dogs).
 - It drifts to the market's spread (plus the blowout fit's bias) times m + q |spread| / 10: lopsided games tilt harder
   than their spread says (about x1.1 at 10 points, x1.25 at 15), likely because garbage time shrinks final margins.
-- Going up N and still losing (the games the token saves) gets its own settings: the same reflected-path formula with
-  the spread and drift scaled and its own allowance, fitted on that outcome at the board's leads. Leads come back more
-  often than a Brownian path lets them, so the lead path's own settings undercounted these by a few points.
-a, m, q and c are fitted by maximum likelihood on both teams' largest leads, then the went-up-and-lost settings on top.
-Walk-forward over 2021-22 to 2025-26 (main()): going up 10 lands within about 2 points in every spread band.
+- Going up N and still losing (the games the token saves) is the chance of going up N times the chance of losing from
+  there, a logistic curve in the team's own spread and N: a 14-point dog that goes up 10 still loses over half the time,
+  a 10-point favorite about one time in ten. (A reflected-path formula with its own settings stayed flat at 17% for
+  every big underdog, against 11-15% past 10 points, which put their cash chances and token EVs too high.)
+a, m, q and c are fitted by maximum likelihood on both teams' largest leads, then the losing-from-there curve on the
+team-games that went up. Walk-forward (main()) prints both chances by spread band: check the cash one too, since it's
+what the token's EV comes from.
 """
 from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
@@ -27,6 +29,7 @@ import numpy as np
 import pandas as pd
 import requests
 from scipy.optimize import minimize
+from scipy.special import expit
 from scipy.stats import norm
 
 from ..engine.odds import american_to_dec
@@ -76,12 +79,14 @@ def add_leads(df: pd.DataFrame, log=print, path: str = blowout.HISTORY_CSV, limi
 
 
 # ---------- model ----------
-HIT_LOSE_LEADS = (5, 8, 10, 12, 15)   # leads the went-up-and-lost settings are fitted on (the board's choices)
+LOSE_LEADS = (5, 8, 10, 12, 15)   # leads the losing-from-there curve is fitted on (the board's choices)
+# the curve's settings on the 10,000 NBA games of 2018-19 to 2025-26, for runs stored before they were kept
+LOSE_DEFAULT = dict(l0=0.20, ls=-1.12, lt=-1.29)
 
 
-def _log_reflect(a, mu, sd, shift):
-    """log(exp(2 a mu / sd^2) * Phi((-a - mu + shift) / sd)): the reflected path's term, kept finite for big spreads."""
-    return 2 * a * mu / sd ** 2 + norm.logcdf((-a - mu + shift) / sd)
+def _log_reflect(a, mu, sd):
+    """log(exp(2 a mu / sd^2) * Phi((-a - mu) / sd)): the reflected path's term, kept finite for big spreads."""
+    return 2 * a * mu / sd ** 2 + norm.logcdf((-a - mu) / sd)
 
 
 def p_lead(threshold, mu, sd, c: float) -> np.ndarray:
@@ -89,15 +94,13 @@ def p_lead(threshold, mu, sd, c: float) -> np.ndarray:
     with spread sd over the game, at the line threshold - c (the overshoot allowance). Use -mu for the away team."""
     a = np.maximum(np.asarray(threshold, float) - c, 1e-6)
     mu, sd = np.asarray(mu, float), np.asarray(sd, float)
-    return np.clip(norm.cdf((mu - a) / sd) + np.exp(_log_reflect(a, mu, sd, 0)), 0, 1)
+    return np.clip(norm.cdf((mu - a) / sd) + np.exp(_log_reflect(a, mu, sd)), 0, 1)
 
 
-def p_lead_then_lose(threshold, mu, sd, c: float) -> np.ndarray:
-    """P(the home margin reaches +threshold and the home team still loses): the token's extra cash on top of a win."""
-    a = np.maximum(np.asarray(threshold, float) - c, 1e-6)
-    mu, sd = np.asarray(mu, float), np.asarray(sd, float)
-    # reflection: paths that touch a and end below 0 mirror the ones that end below -2a
-    return np.clip(np.exp(_log_reflect(a, mu, sd, -a)), 0, 1)
+def p_lose_from(fit_: dict, threshold, spread) -> np.ndarray:
+    """P(a team that went up by threshold still loses), from its own spread (+ favored): expit(l0 + ls spread / 10 +
+    lt threshold / 10)."""
+    return expit(fit_["l0"] + fit_["ls"] * np.asarray(spread, float) / 10 + fit_["lt"] * np.asarray(threshold, float) / 10)
 
 
 def path(fit_: dict, spread_line, bias: float, mult) -> tuple[np.ndarray, np.ndarray]:
@@ -106,10 +109,11 @@ def path(fit_: dict, spread_line, bias: float, mult) -> tuple[np.ndarray, np.nda
     return (s + bias) * (fit_["m"] + fit_["q"] * np.abs(s) / 10), np.exp(fit_["a"]) * np.asarray(mult, float) * np.ones_like(s)
 
 
-def chances(fit_: dict, threshold, drift, sd) -> tuple[np.ndarray, np.ndarray]:
-    """(P(up by threshold), P(up by threshold and still lose)) for a side whose margin drifts to `drift` (path())."""
-    return (p_lead(threshold, drift, sd, fit_["c"]),
-            p_lead_then_lose(threshold, np.asarray(drift) * fit_["hl_m"], np.asarray(sd) * np.exp(fit_["hl_k"]), fit_["hl_c"]))
+def chances(fit_: dict, threshold, drift, sd, spread) -> tuple[np.ndarray, np.ndarray]:
+    """(P(up by threshold), P(up by threshold and still lose)) for a side whose margin drifts to `drift` (path()) and
+    whose own market spread is `spread` (+ favored)."""
+    up = p_lead(threshold, drift, sd, fit_["c"])
+    return up, up * p_lose_from(fit_, threshold, spread)
 
 
 def _lead_nll(th, s, bias, mult, home_lead, away_lead) -> float:
@@ -123,29 +127,28 @@ def _lead_nll(th, s, bias, mult, home_lead, away_lead) -> float:
     return total / len(s)
 
 
-def _hit_lose_nll(th, drift, sd, home_lead, away_lead, home_won) -> float:
-    total = 0.0
-    for d, lead, lost in ((drift, home_lead, ~home_won), (-drift, away_lead, home_won)):
-        for t in HIT_LOSE_LEADS:
-            q = np.clip(p_lead_then_lose(t, d * th[1], sd * np.exp(th[0]), th[2]), 1e-6, 1 - 1e-6)
-            y = (lead >= t) & lost
-            total -= (y * np.log(q) + (1 - y) * np.log(1 - q)).sum()
-    return total / len(drift)
+def _fit_lose(spread, lead, lost) -> dict:
+    """The losing-from-there curve (l0, ls, lt) by logistic regression, on the team-games that went up by each of
+    LOSE_LEADS. spread, lead and lost are per team-game, each from that team's side."""
+    ups = [lead >= t for t in LOSE_LEADS]
+    X = np.vstack([np.column_stack([np.ones(u.sum()), spread[u] / 10, np.full(u.sum(), t / 10)]) for t, u in zip(LOSE_LEADS, ups)])
+    y = np.concatenate([lost[u] for u in ups]).astype(float)
+    w = minimize(lambda w: (np.logaddexp(0, X @ w) - y * (X @ w)).mean(), np.zeros(3), jac=lambda w: X.T @ (expit(X @ w) - y) / len(y),
+                 method="L-BFGS-B", bounds=[(-10, 10)] * 3).x
+    return dict(l0=float(w[0]), ls=float(w[1]), lt=float(w[2]))
 
 
 def fit(df: pd.DataFrame, params: dict, mult) -> dict:
-    """The lead path (a, m, q, c) by maximum likelihood on both teams' largest leads, then the went-up-and-lost settings
-    (hl_k, hl_m, hl_c) on that outcome. df: games with a spread and leads; params: the blowout fit; mult: each game's
+    """The lead path (a, m, q, c) by maximum likelihood on both teams' largest leads, then the losing-from-there curve
+    (l0, ls, lt) on the team-games that went up. df: games with a spread and leads; params: the blowout fit; mult: each game's
     recent rescale."""
     s, bias = df.spread_line.to_numpy(float), params["bias"]
     home_lead, away_lead = df.home_lead.to_numpy(float), df.away_lead.to_numpy(float)
     th = minimize(_lead_nll, np.array([np.log(14.0), 1.0, 0.0, 1.0]), args=(s, bias, mult, home_lead, away_lead),
                   method="L-BFGS-B", bounds=[(np.log(5), np.log(30)), (0.5, 2), (-1, 1), (-3, 5)]).x
-    f = dict(a=float(th[0]), m=float(th[1]), q=float(th[2]), c=float(th[3]))
-    drift, sd = path(f, s, bias, mult)
-    h = minimize(_hit_lose_nll, np.array([0.0, 1.0, 0.0]), args=(drift, sd, home_lead, away_lead, df.margin.to_numpy() > 0),
-                 method="L-BFGS-B", bounds=[(-1, 1), (0.3, 3), (-5, 5)]).x
-    return dict(f, hl_k=float(h[0]), hl_m=float(h[1]), hl_c=float(h[2]), n=int(len(df)))
+    home_lost = df.margin.to_numpy() < 0
+    lose = _fit_lose(np.r_[s, -s], np.r_[home_lead, away_lead], np.r_[home_lost, ~home_lost])
+    return dict(a=float(th[0]), m=float(th[1]), q=float(th[2]), c=float(th[3]), **lose, n=int(len(df)))
 
 
 def _usable(df: pd.DataFrame) -> pd.DataFrame:
@@ -171,7 +174,7 @@ def walk_forward(df: pd.DataFrame, first_test: int, thresholds=(5, THRESHOLD, 15
                                             (-drift, -s, te.away_lead, te.margin < 0, 1 - p_home_win)):
             o = pd.DataFrame({"season": season, "spread": spread, "lead": lead.to_numpy(), "won": won.to_numpy()})
             for t in thresholds:
-                up, lost = chances(lf, t, d, sd)
+                up, lost = chances(lf, t, d, sd, spread)
                 o[f"p_lead{t}"] = up
                 o[f"p_cash{t}"] = np.clip(p_win + lost, 0, 1)
             out.append(o)
@@ -200,7 +203,7 @@ def summary(bt: pd.DataFrame, thresholds=(5, THRESHOLD, 15, 20)) -> dict:
 
 
 # ---------- the slate ----------
-FIT_KEYS = ("c", "hl_k", "hl_m", "hl_c")   # the fit's settings each game carries, to price any lead at request time
+FIT_KEYS = ("c", "l0", "ls", "lt")   # the fit's settings each game carries, to price any lead at request time
 RECENT = 5                                 # the games the board shows one by one (led by the lead? trailed by it?)
 
 
@@ -227,8 +230,8 @@ def _record(games: list, threshold: float) -> dict:
 
 def project(df: pd.DataFrame, slate: list[dict], blow_fit: dict, season: int) -> tuple[dict, dict]:
     """Each slate game's path from a lead fit on all of history, plus both teams' largest leads this season. Returns
-    (game_id -> dict(mu, sd, c, hl_k, hl_m, hl_c, games, season={team: season_games' list}), the fit); mu is the home
-    margin's drift."""
+    (game_id -> dict(mu, sd, spread, c, l0, ls, lt, games, season={team: season_games' list}), the fit); mu is the home
+    margin's drift and spread the home side's market spread."""
     df = _usable(df)
     tr = df[df.home_lead.notna()]
     lf = fit(tr, blow_fit, blowout.rolling_mult(blow_fit, df).loc[tr.index].to_numpy())
@@ -239,26 +242,30 @@ def project(df: pd.DataFrame, slate: list[dict], blow_fit: dict, season: int) ->
         if g.get("spread_line") is None:
             continue
         drift, sd = path(lf, [float(g["spread_line"])], blow_fit["bias"], blow_fit.get("mult", 1.0))
-        out[g["game_id"]] = dict(mu=float(drift[0]), sd=float(sd[0]), **{k: lf[k] for k in FIT_KEYS}, games=lf["n"],
+        out[g["game_id"]] = dict(mu=float(drift[0]), sd=float(sd[0]), spread=float(g["spread_line"]), **{k: lf[k] for k in FIT_KEYS}, games=lf["n"],
                                  season={t: rec.get(t, []) for t in (g["home"], g["away"])})
     return out, lf
 
 
-def token(priced: list[dict], teams: dict, threshold: float = THRESHOLD) -> list[dict]:
+def token(priced: list[dict], teams: dict, threshold: float = THRESHOLD, lose_default: dict = LOSE_DEFAULT) -> list[dict]:
     """Add each side's early-win token to priced moneylines (engine/moneyline.price): the chance it goes up by threshold,
     the chance the token's bet cashes (its blended win chance plus going up and still losing), the EV at its best price,
     this season's record (games, games it went up by threshold, of those how many it lost), its last RECENT games (led
     by threshold? trailed by it?), and the opponent's season: games, and how many it trailed by threshold in (None when
     the run predates it). The opponent's trailed-by record lines up with going up 10 (45% against the teams that trail
     least, 71% against the ones that trail most), but the spread already prices that in: a walk-forward check on
-    2021-22 to 2026-27 found the model within 1.4 points in every band and no gain from adding it, so it's shown only."""
+    2021-22 to 2026-27 found the model within 1.4 points in every band and no gain from adding it, so it's shown only.
+    lose_default: the league's losing-from-there curve, for runs stored before their own was kept."""
     for g in priced:
-        game = (teams.get(g["game_id"]) or {}).get("lead")
+        run_game = teams.get(g["game_id"]) or {}
+        game = run_game.get("lead")
+        spread = game.get("spread", run_game.get("spread")) if game else None   # the game's own, on runs stored before the path kept it
         for s in g["sides"]:
             s["token"] = None
             if not game:
                 continue
-            up, lost = chances(game, threshold, game["mu"] if s["home"] else -game["mu"], game["sd"])
+            side = 1 if s["home"] else -1
+            up, lost = chances({**lose_default, **game}, threshold, side * game["mu"], game["sd"], side * spread)
             cash = min(1.0, s["prob"] + float(lost))
             ev = None if s.get("odds") is None else cash * float(american_to_dec(s["odds"])) - 1
             own = _record(game["season"].get(s["team"], []), threshold)
@@ -286,18 +293,19 @@ def main():
     for k in (f"lead{THRESHOLD}", f"cash{THRESHOLD}"):
         print(f"{k} calibration: " + "  ".join(f"{c['p']:.0%}->{c['y']:.0%}" for c in s[k]["calibration"]))
     band = pd.cut(bt.spread, [-30, -14, -10, -6, -3, 0, 3, 6, 10, 14, 30])
-    by = bt.assign(up=bt.lead >= THRESHOLD).groupby(band, observed=True)
-    print(f"\nUp {THRESHOLD} by the team's spread:")
+    by = bt.assign(up=bt.lead >= THRESHOLD, cash=(bt.lead >= THRESHOLD) | bt.won).groupby(band, observed=True)
+    print(f"\nUp {THRESHOLD}, and the token cashing, by the team's spread:")
     for b, d in by:
-        print(f"  {str(b):>11} {len(d):>6,}  pred {d[f'p_lead{THRESHOLD}'].mean():.1%}  actual {d.up.mean():.1%}")
+        print(f"  {str(b):>11} {len(d):>6,}  up: pred {d[f'p_lead{THRESHOLD}'].mean():.1%} actual {d.up.mean():.1%}"
+              f"  cash: pred {d[f'p_cash{THRESHOLD}'].mean():.1%} actual {d.cash.mean():.1%}")
     params = blowout.fit(df)
     params["mult"] = blowout.recent_scale(params, df)
     out, lf = project(df, espn.slate(), params, espn.season_for(espn.today_et()))
     print(f"\nFit: {describe(lf)}")
     for gid, p in out.items():
         h, a = gid.split("_")[-1], gid.split("_")[-2]
-        up_h, _ = chances(p, THRESHOLD, p["mu"], p["sd"])
-        up_a, _ = chances(p, THRESHOLD, -p["mu"], p["sd"])
+        up_h, _ = chances(p, THRESHOLD, p["mu"], p["sd"], p["spread"])
+        up_a, _ = chances(p, THRESHOLD, -p["mu"], p["sd"], -p["spread"])
         print(f"  {a + ' @ ' + h:<12} up {THRESHOLD}: {a} {float(up_a):.0%}  {h} {float(up_h):.0%}")
 
 
