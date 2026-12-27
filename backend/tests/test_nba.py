@@ -245,7 +245,7 @@ def nba_client(monkeypatch):
                                       p_home=0.56, home_rating=1.0, away_rating=0.5, spread=1.5, total=221.5,
                                       blowout=dict(games=10000, chances=[dict(margin=20, p=0.18, p_home=0.11, p_away=0.07)]),
                                       rotation={"DET": {"p1": 34.0}, "BOS": {"p9": 27.5}},
-                                      lead=dict(mu=1.5, sd=14.0, c=1.5, hl_k=0.1, hl_m=1.1, hl_c=0.5, games=10000, season={
+                                      lead=dict(mu=1.5, sd=14.0, c=1.5, spread=1.5, l0=0.2, ls=-1.1, lt=-1.3, games=10000, season={
                                           "DET": [[12.0, False, 4.0, "NY", "2026-10-01", True], [3.0, True, 8.0, "MIA", "2026-10-03", False]],
                                           "BOS": [[6.0, True, 11.0, "NY", "2026-10-01", True], [9.0, True, 2.0, "MIA", "2026-10-02", True],
                                                   [1.0, False, 15.0, "ATL", "2026-10-04", False]]}))})

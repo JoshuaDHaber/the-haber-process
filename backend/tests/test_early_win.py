@@ -53,8 +53,8 @@ def test_each_upcoming_game_gets_a_path_the_token_prices():
     g = df[df.home == "H1"].iloc[0]                                       # H1 and A1 met once this season
     assert p["season"] == {"H1": [[g.home_lead, bool(g.margin > 0), g.away_lead, "A1", g.date, True]],
                            "A1": [[g.away_lead, bool(g.margin < 0), g.home_lead, "H1", g.date, False]]}
-    up_home, _ = lead.chances(p, early_win.THRESHOLD, p["mu"], p["sd"])
-    up_away, _ = lead.chances(p, early_win.THRESHOLD, -p["mu"], p["sd"])
+    up_home, _ = lead.chances(p, early_win.THRESHOLD, p["mu"], p["sd"], p["spread"])
+    up_away, _ = lead.chances(p, early_win.THRESHOLD, -p["mu"], p["sd"], -p["spread"])
     assert up_home > up_away                                              # the 7-point favorite goes up 17 more often
     priced = [dict(game_id="g_fav", sides=[dict(team="A1", home=False, prob=0.3, odds=250), dict(team="H1", home=True, prob=0.7, odds=-300)])]
     away, home = lead.token(priced, {"g_fav": {"lead": p}}, early_win.THRESHOLD)[0]["sides"]
