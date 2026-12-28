@@ -646,7 +646,7 @@ table.wx-games td.num, table.wx-games th.num { text-align: right; }
 .book-pick.inline .caret { width: 12px; height: 8px; }
 .book-pick.inline:hover .book-pick-name { border-bottom-color: var(--ink); }
 .book-pick.inline:has(select:focus-visible) { outline-offset: 4px; border-radius: 2px; }
-.go-head .book-pick { margin-left: auto; flex: none; }
+.go-head .go-book { margin-left: auto; flex: none; display: grid; align-items: center; } .go-book > * { grid-area: 1 / 1; } .go-book.off .book-pick { visibility: hidden; } .go-book-note { font-size: 13px; text-align: right; }
 
 /* pill rows: games, markets, over/under, any one-of-several choice */
 .pills, .seg { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 6px; margin-bottom: 2px; scrollbar-width: none; flex-wrap: nowrap; max-width: 100%; }

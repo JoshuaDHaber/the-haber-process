@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Game, Kind } from "../api";
 import { useBetSlip } from "../BetSlipContext";
 import { americanOdds, namesItself, pct, scrollBehavior, signedPct, KIND_LABEL } from "../format";
@@ -7,6 +7,7 @@ import { pickToLeg, type Parlay, type ParlayLeg } from "../parlays";
 import type { DrawerPick } from "../playerHash";
 import { toAmerican } from "../slip";
 import Avatar from "./Avatar";
+import { BookName } from "./BookBadge";
 import GamePills from "./GamePills";
 import { Star } from "./icons";
 import Info from "./Info";
@@ -78,6 +79,7 @@ function ParlayCard({ p, lead, onSelect }: { p: Parlay; lead: boolean; onSelect?
           <p className="parlay-sub mut">{p.blurb}</p>
         </div>
         <span className="parlay-meta mut">
+          <BookName book={p.book} />
           {p.sameGame && <span className="badge">Same game <Info term="sameGame" /></span>}
           {p.legs.length} legs
         </span>
@@ -86,7 +88,7 @@ function ParlayCard({ p, lead, onSelect }: { p: Parlay; lead: boolean; onSelect?
         // the book prices a same-game parlay its own way, usually below the legs multiplied: what matters is the price that breaks even
         <div className="parlay-odds">{americanOdds(fairOdds(p))}<small>or better is worth it. Check {p.book}'s same-game price.</small></div>
       ) : (
-        <div className="parlay-odds">{americanOdds(p.american)}<small>combined odds</small></div>
+        <div className="parlay-odds">{americanOdds(p.american)}<small>combined odds at {p.book}</small></div>
       )}
       <dl className="parlay-stats">
         <div><dt>Hit chance<Info term="hit" /></dt><dd>{pct(p.prob, 0)}<small>{oneIn(p.prob)}</small></dd></div>
@@ -118,7 +120,7 @@ function AltProps({ props, onSelect }: { props: ParlayLeg[]; onSelect?: OnSelect
   const slip = useBetSlip();
   return (
     <section className="card altprops" aria-label="Likely alternate props">
-      <p className="mut altprops-note">Lower lines than the book's main one, each at least 65% likely. Short prices pay little alone; use them to build your own parlay.</p>
+      <p className="mut altprops-note">Lower lines than the main one, each at least 65% likely, at the book with the lowest line, or the best price when lines match. Short prices pay little alone; use them to build your own parlay.</p>
       <ul className="parlay-legs">
         {props.map((l) => {
           const leg = pickToLeg(l);
@@ -128,7 +130,7 @@ function AltProps({ props, onSelect }: { props: ParlayLeg[]; onSelect?: OnSelect
             <li key={leg.id}>
               <Avatar name={l.name} size={26} />
               <span className="leg-main"><LegName l={l} onSelect={onSelect} /> <SideLabel kind={l.kind} side={l.side} line={l.line} />
-                <small>{KIND_LABEL[l.kind]}{l.mainLine != null && l.mainLine !== l.line ? ` · main line ${l.mainLine}` : ""} · {l.team} {l.home ? "vs" : "@"} {l.opp}</small></span>
+                <small>{l.book} · {KIND_LABEL[l.kind]}{l.mainLine != null && l.mainLine !== l.line ? ` · main line ${l.mainLine}` : ""} · {l.team} {l.home ? "vs" : "@"} {l.opp}</small></span>
               <span className="leg-odds">{americanOdds(l.odds)}<small>{pct(l.prob, 0)} · <span className={l.ev > 0 ? "pos ev-text" : "ev-text"}>{signedPct(l.ev)} EV</span></small></span>
               <button className={`add ${on ? "on" : ""}${clash ? " clash" : ""}`} onClick={() => slip.toggle(leg)} aria-pressed={on}
                 title={clash ? `Another line of this prop is already on your slip at ${leg.book}` : undefined}
@@ -167,6 +169,28 @@ export function ParlayTile({ p, onSelect }: { p: Parlay; onSelect?: OnSelect }) 
 /** "a, b and c" */
 const listOf = (xs: string[]) => xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
 
+/** Some books' prices didn't load, so the parlays are chosen without them. Trying again keeps the tiles and the button in
+ *  place, and once it works the note says so and takes the focus the button had. */
+export function LostBooksNote({ books, retry }: { books: string[]; retry: () => Promise<{ error: unknown }> }) {
+  const [busy, setBusy] = useState(false);
+  const [recovered, setRecovered] = useState(false);
+  const note = useRef<HTMLParagraphElement>(null);
+  const again = async () => {
+    if (busy) return;
+    setBusy(true);
+    try { await retry(); setRecovered(true); } finally { setBusy(false); }
+  };
+  const done = recovered && !busy && !books.length;
+  useEffect(() => { if (done) note.current?.focus({ preventScroll: true }); }, [done]);
+  if (!books.length && !done) return null;
+  return (
+    <p ref={note} tabIndex={-1} className="mut board-note" role="status">
+      {done ? "Every sportsbook's prices are loaded now."
+        : <>Some prices from {listOf(books)} didn't load, so a better parlay there may be missing. <button type="button" className="link" aria-disabled={busy} onClick={() => void again()}>{busy ? "Trying again…" : "Try again"}</button></>}
+    </p>
+  );
+}
+
 /** Every tile on one screen to compare: price, hit chance and EV, each row jumping to its tile. Folded to one line until opened. */
 function Compare({ sections }: { sections: { id: string; label: string; tiles: Parlay[] }[] }) {
   // folded by default so the tiles lead the page; opening it is remembered in this browser
@@ -191,7 +215,7 @@ function Compare({ sections }: { sections: { id: string; label: string; tiles: P
             {s.tiles.map((p) => (
               <tr key={p.key} className={losing(p) ? "losing" : ""} onClick={() => scrollTo(tileId(p))}>
                 <td><button type="button" className="link" onClick={(e) => { e.stopPropagation(); scrollTo(tileId(p)); }}>{p.title}</button>
-                  <small className="mut pc-meta">{p.legs.length} legs{p.sameGame ? " · same game" : ""}</small></td>
+                  <small className="mut pc-meta">{p.book} · {p.legs.length} legs{p.sameGame ? " · same game" : ""}</small></td>
                 <td>{p.sameGame ? <>{americanOdds(fairOdds(p))}<small className="mut pc-meta">fair</small></> : americanOdds(p.american)}</td>
                 <td>{pct(p.prob, 0)}</td>
                 <td>{p.sameGame ? <span className="mut" title="Books price same-game parlays their own way">n/a</span> : <span className={`ev-text ${p.ev >= 0 ? "pos" : "under"}`}>{signedPct(p.ev)}</span>}</td>
@@ -205,7 +229,6 @@ function Compare({ sections }: { sections: { id: string; label: string; tiles: P
 }
 
 interface Props {
-  book: string | null;
   games: Game[]; selectedGames: string[];
   /** Omit to hide the game picker (a single game's page builds from that game only). */
   onGames?: (ids: string[]) => void;
@@ -214,20 +237,12 @@ interface Props {
   starterParlays: Parlay[]; startersLoading: boolean;
   /** Some players' lines didn't load, so the ladders (or starters) were built without them; retryLines fetches those again. */
   laddersFailed: boolean; startersFailed: boolean; retryLines: () => Promise<{ error: unknown }>;
-  /** Likely-play parlays per book, and a way to switch book, so an empty section can point at a book that has some. */
-  parlayCounts?: Record<string, number>;
-  onBook?: (b: string) => void;
+  /** Books whose prices didn't load: the tiles were chosen without them. */
+  lostBooks: string[]; retry: () => Promise<{ error: unknown }>;
   /** Open a leg's player drawer on that play. */
   onSelect?: OnSelect;
   /** A game page: sections with nothing to show fold into one line at the end instead of an empty state each. */
   quietEmpty?: boolean;
-}
-
-/** "Try DraftKings (3 parlays)": the book with the most likely-play parlays, as a button, when it isn't the one on screen. */
-function TryBook({ book, counts, onBook }: { book: string | null; counts?: Record<string, number>; onBook?: (b: string) => void }) {
-  const best = Object.entries(counts ?? {}).filter(([b, n]) => b !== book && n > 0).sort((a, b) => b[1] - a[1])[0];
-  if (!best || !onBook) return null;
-  return <button type="button" className="chip-btn" onClick={() => onBook(best[0])}>Try {best[0]} ({best[1]} parlay{best[1] === 1 ? "" : "s"})</button>;
 }
 
 /** A section's tiles in one sideways row, so a section is one screen tall on a phone and never leaves a lone tile on a desktop. */
@@ -236,8 +251,8 @@ const Row = ({ tiles, onSelect, label }: { tiles: Parlay[]; onSelect?: OnSelect;
   return <div className="parlay-row" role="region" aria-label={label}>{tiles.map((p) => <ParlayCard key={p.key} p={p} lead={p.key === lead} onSelect={onSelect} />)}</div>;
 };
 
-/** Recommended parlays at one sportsbook: tiles of high-probability plays, then ladder-style tiles, each with the combined odds. */
-export default function ParlayTiles({ book, games, selectedGames, onGames, parlays, tdParlays, ladders, altProps, laddersLoading, starterParlays, startersLoading, laddersFailed, startersFailed, retryLines, parlayCounts, onBook, onSelect, quietEmpty = false }: Props) {
+/** Recommended parlays across every sportsbook: tiles of high-probability plays, then ladder-style tiles, each at the one book it was priced at. */
+export default function ParlayTiles({ games, selectedGames, onGames, parlays, tdParlays, ladders, altProps, laddersLoading, starterParlays, startersLoading, laddersFailed, startersFailed, retryLines, lostBooks, retry, onSelect, quietEmpty = false }: Props) {
   const nba = getLeague() !== "nfl";   // a daily league: no touchdowns
   const fewest = getLeague() === "nba" ? "two" : "three";   // legs in the shortest likely-play tile (the NBA has a 2-leg)
   const all = [...parlays, ...tdParlays, ...ladders, ...starterParlays];
@@ -248,22 +263,22 @@ export default function ParlayTiles({ book, games, selectedGames, onGames, parla
     !ladders.length && !laddersLoading && !laddersFailed && "ladders", !starterParlays.length && !startersLoading && !startersFailed && "starter parlays",
   ].filter(Boolean) as string[]) : [];
   const shows = (label: string) => !empties.includes(label);
-  const at = book ?? "this sportsbook";
-  if (quietEmpty && !all.length && !laddersLoading && !startersLoading && !laddersFailed && !startersFailed && !altProps.length) return (
-    <EmptyState compact title={`No parlays at ${at} for this game yet`}>
-      Likely plays need {fewest} high-probability props from different players, and ladders and starters need alternate lines {at} links to.
-      Books post more as {nba ? "game time" : "kickoff"} nears{book ? ", and another book may have some" : ""}.
+  if (quietEmpty && !lostBooks.length && !all.length && !laddersLoading && !startersLoading && !laddersFailed && !startersFailed && !altProps.length) return (
+    <EmptyState compact title="No parlays for this game yet">
+      Likely plays need {fewest} high-probability props from different players, and ladders and starters need alternate lines with betslip links, all at one book.
+      Books post more as {nba ? "game time" : "kickoff"} nears.
     </EmptyState>
   );
   return (
     <>
       {onGames && <GamePills games={games} selected={selectedGames} onChange={onGames} multi label="Games to build from" />}
-      {book && all.length > 0 && (
+      {all.length > 0 && (
         <p className="mut parlay-book">
-          Every leg is priced at {book}, so the odds are what you'd get there.
+          We build each parlay at every US-licensed sportsbook and show the best one, with all its legs at that book.{all.some((p) => p.sameGame) && " Same-game parlays are compared on their single-leg prices, so check the book's own same-game price."}
           {onGames && selectedGames.length > 0 && <> Built from <b>{selectedGames.length} of {games.length}</b> games.</>}
         </p>
       )}
+      <LostBooksNote books={lostBooks} retry={retry} />
       {likeliest && <p className="parlay-warn">Parlays multiply misses: the likeliest one here hits {oneIn(likeliest.prob)}. Expect most {likeliest.prob >= 0.55 ? "of the others " : ""}to lose.</p>}
 
       <Compare sections={[
@@ -277,7 +292,7 @@ export default function ParlayTiles({ book, games, selectedGames, onGames, parla
       <h2 className="parlay-h" id="parlays-likely">Likely plays <Info term="likely" /></h2>
       {parlays.length
         ? <Row tiles={parlays} onSelect={onSelect} label="Recommended parlays" />
-        : <EmptyState compact title={`Not enough likely plays at ${book ?? "one sportsbook"} to build one`} action={<TryBook book={book} counts={parlayCounts} onBook={onBook} />}>
+        : <EmptyState compact title="Not enough likely plays at any one book to build one">
             These need at least {fewest} high-probability plays from different players{selectedGames.length === 1 ? " in this game" : selectedGames.length ? " in the selected games" : ""}.
           </EmptyState>}
       </>}
@@ -286,7 +301,7 @@ export default function ParlayTiles({ book, games, selectedGames, onGames, parla
       <h2 className="parlay-h" id="parlays-td">Touchdowns <Info term="tdParlay" /></h2>
       {tdParlays.length
         ? <Row tiles={tdParlays} onSelect={onSelect} label="Touchdown parlays" />
-        : <EmptyState compact title={`No anytime-TD prices at ${book ?? "this sportsbook"} to parlay${selectedGames.length === 1 ? " for this game" : ""} yet`}>
+        : <EmptyState compact title={`No anytime-TD prices to parlay${selectedGames.length === 1 ? " for this game" : ""} yet`}>
             Books usually post them a day or two before kickoff.
           </EmptyState>}
       </>}
@@ -301,8 +316,8 @@ export default function ParlayTiles({ book, games, selectedGames, onGames, parla
           </section>))
         : laddersLoading ? <Skeleton kind="tiles" label="Loading alternate lines…" />
         : laddersFailed ? <LoadError compact what="ladders" retry={retryLines} />
-        : <EmptyState compact title={`No ladders at ${book ?? "this sportsbook"} between +100 and +300`}>
-            Ladders need alternate lines with betslip links. {nba ? `${getLeague().toUpperCase()} alternate lines come with the day-of props syncs, and not` : "Not"} every book links them, so another book may have some.
+        : <EmptyState compact title="No ladders between +100 and +300">
+            Ladders need alternate lines with betslip links, all at one book.{nba ? ` ${getLeague().toUpperCase()} alternate lines come with the day-of props syncs.` : ""}
           </EmptyState>}
       </>}
 
@@ -316,13 +331,13 @@ export default function ParlayTiles({ book, games, selectedGames, onGames, parla
         ? <Row tiles={starterParlays} onSelect={onSelect} label="Starter parlays" />
         : startersLoading ? <Skeleton kind="tiles" label="Loading alternate lines…" />
         : startersFailed ? <LoadError compact what="starter parlays" retry={retryLines} />
-        : <EmptyState compact title={`Not enough starters' lines at ${book ?? "this sportsbook"} to build one${selectedGames.length === 1 ? " for this game" : ""}`}>
-            These need at least four players with an over priced -200 or longer that {book ?? "the book"} links to. {selectedGames.length ? "Adding games, or another book, may" : "Another book may"} turn some up.
+        : <EmptyState compact title={`Not enough starters' lines at any one book to build one${selectedGames.length === 1 ? " for this game" : ""}`}>
+            These need at least four players with an over priced -200 or longer that the same book links to.{selectedGames.length && onGames ? " Adding games may turn some up." : ""}
           </EmptyState>}
       </>}
 
       {empties.length > 0 && (
-        <p className="mut board-note">No {listOf(empties)} at {at} for this game yet. Books add props and alternate lines as {nba ? "game time" : "kickoff"} nears{book ? ", and another book may have some" : ""}.</p>
+        <p className="mut board-note">No {listOf(empties)} for this game yet. Books add props and alternate lines as {nba ? "game time" : "kickoff"} nears.</p>
       )}
 
       {altProps.length > 0 && <>

@@ -7,7 +7,7 @@ interface Props {
   onChange: (book: string) => void;
   /** Offer "all" (best price at any book) under this label. */
   allLabel?: string;
-  /** Inline in a page heading ("Parlays at FanDuel") rather than a pill among other controls. */
+  /** Inline in a page heading ("Best props at FanDuel") rather than a pill among other controls. */
   inline?: boolean;
   ariaLabel?: string;
 }

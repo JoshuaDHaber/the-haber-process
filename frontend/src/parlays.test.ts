@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Ladder, LadderRow, Pick } from "./api";
-import { bestBook, buildBalancedLadders, buildStarterParlays, starterTargets, spreadRungs, STARTER_MIN_LEGS, STARTER_MAX_LEGS, STARTER_MIN_ODDS, STARTER_PER_TEAM, buildTdParlays, buildThreesLadders, buildLadderParlays, ladderPlayRungs, ladderPlayTargets, LADDER_MARGIN, ladderProps, candidates, defaultBook, filterGames, ladderRungs, ladderTargets, parlaysByBook, pickToLeg, priceParlay, recommendParlays, THREES_MAX_TILES_PER_PLAYER, THREES_PLAYERS, type Parlay } from "./parlays";
+import { bestAcrossBooks, bestLadderProps, playsAtBook, buildBalancedLadders, buildStarterParlays, starterTargets, spreadRungs, STARTER_MIN_LEGS, STARTER_MAX_LEGS, STARTER_MIN_ODDS, STARTER_PER_TEAM, buildTdParlays, buildThreesLadders, buildLadderParlays, ladderPlayRungs, ladderPlayTargets, LADDER_MARGIN, ladderProps, candidates, filterGames, ladderRungs, ladderTargets, parlaysByBook, pickToLeg, priceParlay, recommendParlays, THREES_MAX_TILES_PER_PLAYER, THREES_PLAYERS, type Parlay } from "./parlays";
 import { setLeague } from "./league";
 import { toAmerican, toDecimal } from "./slip";
 
@@ -96,11 +96,6 @@ describe("per-book parlays", () => {
     const by = parlaysByBook({ DraftKings: at("DraftKings", -110), FanDuel: [...at("FanDuel", 100), ...at("DraftKings", 500)], Thin: at("Thin", 100).slice(0, 2) });
     expect(Object.keys(by).sort()).toEqual(["DraftKings", "FanDuel"]);
     for (const [book, ps] of Object.entries(by)) for (const p of ps) expect(p.legs.every((l) => l.book === book)).toBe(true);
-  });
-  it("picks the book whose lead parlay returns the most", () => {
-    const by = parlaysByBook({ DraftKings: at("DraftKings", -110), FanDuel: at("FanDuel", 100) });
-    expect(bestBook(by)).toBe("FanDuel");
-    expect(bestBook({})).toBeNull();
   });
 });
 
@@ -229,30 +224,6 @@ describe("ladder parlays", () => {
   it("carries rung links onto the betslip leg", () => {
     const [p] = buildLadderParlays([entry("a", rung(30.5, -200, 0.72)), entry("b", rung(40.5, -150, 0.66))], "DraftKings");
     expect(pickToLeg(p.legs[0])).toMatchObject({ alt: true, link: expect.stringContaining("draftkings.com") });
-  });
-});
-
-describe("defaultBook", () => {
-  it("opens on FanDuel when it has a parlay", () => {
-    const picksByBook = { DraftKings: slate(4, () => ({ book: "DraftKings", odds: 500 })), FanDuel: slate(4, () => ({ book: "FanDuel" })) };
-    expect(defaultBook(parlaysByBook(picksByBook), picksByBook)).toBe("FanDuel");
-  });
-
-  it("skips FanDuel when it has nothing to build", () => {
-    const picksByBook = { DraftKings: slate(4, () => ({ book: "DraftKings", odds: 500 })), FanDuel: [] };
-    expect(defaultBook(parlaysByBook(picksByBook), picksByBook)).toBe("DraftKings");
-  });
-
-  it("falls back to the book with the most overs when no standard parlay exists", () => {
-    const picksByBook = { A: [over()], B: [over({ player_id: "x" }), over({ player_id: "y" })], C: [] };
-    expect(defaultBook({}, picksByBook)).toBe("B");
-    expect(defaultBook({}, {})).toBeNull();
-  });
-
-  it("opens on the visitor's default sportsbook when it has a parlay, and never on an empty one", () => {
-    const byBook = { FanDuel: [{} as never], DraftKings: [{} as never] };
-    expect(defaultBook(byBook, {}, "DraftKings")).toBe("DraftKings");
-    expect(defaultBook({ FanDuel: [{} as never] }, {}, "DraftKings")).toBe("FanDuel");
   });
 });
 
@@ -601,5 +572,68 @@ describe("NBA parlay rules", () => {
       for (const t of likely.slice(0, 2)) expect(p.legs.filter((l) => t.legs.some((m) => m.player_id === l.player_id)).length).toBeLessThanOrEqual(1);
     const three = plays.slice(0, 3), only = [three.map((r) => r[0])].map((legs) => ({ key: "safest", title: "", blurb: "", legs, ...priceParlay(legs) }));
     expect(buildLadderParlays([], "DraftKings", undefined, [], three, only).some((p) => p.legs.length === 3)).toBe(false);
+  });
+});
+
+describe("one list across every book", () => {
+  beforeEach(() => setLeague("nhl"));
+  afterEach(() => setLeague("nfl"));
+  const tile = (key: string, book: string, ids: string[], o: Partial<Parlay> = {}): Parlay => {
+    const legs = ids.map((id) => pick({ player_id: id, game_id: id, book }));
+    return { key, title: key, blurb: "b", legs, ...priceParlay(legs), ...o };
+  };
+
+  it("shows the same bet at the book that pays most", () => {
+    const at = (book: string, odds: number) => slate(3, () => ({ book, odds }));
+    const [p] = bestAcrossBooks(parlaysByBook({ DraftKings: at("DraftKings", -120), FanDuel: at("FanDuel", -105), BetMGM: at("BetMGM", -130) }));
+    expect(p.book).toBe("FanDuel");
+    expect(new Set(p.legs.map((l) => l.book))).toEqual(new Set(["FanDuel"]));
+  });
+
+  it("doesn't trade much hit chance for a longer price, except in Best value", () => {
+    const by = (key: string) => ({ A: [tile(key, "A", ["a", "b", "c"], { prob: 0.4, ev: 0.02 })], B: [tile(key, "B", ["d", "e", "f"], { prob: 0.3, ev: 0.2 })] });
+    expect(bestAcrossBooks(by("safest"))[0].book).toBe("A");
+    expect(bestAcrossBooks(by("value"))[0].book).toBe("B");
+  });
+
+  it("never repeats a bet at another book, or one already shown", () => {
+    const by = { A: [tile("safest", "A", ["a", "b", "c"])], B: [tile("value", "B", ["a", "b", "c"])] };
+    expect(bestAcrossBooks(by).map((p) => p.key)).toEqual(["safest"]);
+    expect(bestAcrossBooks({ B: by.B }, by.A)).toEqual([]);
+  });
+
+  it("prefers a version with different players from the tiles before it", () => {
+    const out = bestAcrossBooks({ A: [tile("safest", "A", ["a", "b", "c"]), tile("overs", "A", ["a", "b", "d"], { ev: 0.5 })], B: [tile("overs", "B", ["x", "y", "z"], { ev: 0.1 })] });
+    expect(out.map((p) => p.book)).toEqual(["A", "B"]);
+  });
+
+  it("says a tile extends another only when that one is on show", () => {
+    const five = (ids: string[]) => tile("payout", "A", ids, { extends: "safest", blurb: "The 3-leg plus two.", plainBlurb: "Five plays." });
+    const three = tile("safest", "B", ["a", "b", "c"]);
+    expect(bestAcrossBooks({ A: [five(["a", "b", "c", "d", "e"])], B: [three] })[1]).toMatchObject({ extends: "safest", blurb: "The 3-leg plus two." });
+    expect(bestAcrossBooks({ A: [five(["a", "b", "x", "d", "e"])], B: [three] })[1]).toMatchObject({ extends: undefined, blurb: "Five plays." });
+  });
+
+  it("keeps the tiles in order when books have different ones", () => {
+    const out = bestAcrossBooks({ A: [tile("ladder-2", "A", ["a", "b"])], B: [tile("ladder-1", "B", ["c", "d"]), tile("ladder-3", "B", ["e", "f"])] });
+    expect(out.map((p) => p.key)).toEqual(["ladder-1", "ladder-2", "ladder-3"]);
+  });
+
+  // VGK @ MIN, Dec 28, 2026: FanDuel posted shots, points and assists only as alternates, so its own main lines named nobody
+  it("builds at a book that posts a player only on alternate lines", () => {
+    const row = (book: string, line: number, odds: number, alt: boolean) => ({ line, book, alt, event_link: null, over: { odds, prob: 0.7, ev: 0, link: "https://book.example/addToBetslip?id=1", p_model: 0.7, p_curve: null, off_curve: null, flag: "" }, under: null }) as unknown as LadderRow;
+    const pooled = ["a", "b", "c", "d"].map((id) => pick({ player_id: id, kind: "sog", side: "Over", line: 2.5, team: id < "c" ? "VGK" : "MIN" }));
+    const entries = ladderTargets(pooled).map((base) => ({ base, ladder: { quotes: [row("DraftKings", 2.5, 100, false), row("FanDuel", 1.5, -180, true)] } as unknown as Ladder }));
+    expect(entries).toHaveLength(4);
+    const [ladder] = buildLadderParlays(entries, "FanDuel");
+    expect(ladder.book).toBe("FanDuel");
+    expect(ladder.legs.every((l) => l.alt && l.book === "FanDuel" && l.line === 1.5)).toBe(true);
+    expect(bestLadderProps(entries, ["DraftKings", "FanDuel"]).every((l) => l.book === "FanDuel")).toBe(true);
+  });
+
+  it("prices a pooled play at each book's own line", () => {
+    const [t] = [pick({ player_id: "a", odds: -150 })];
+    const own = pick({ player_id: "a", book: "FanDuel", odds: -120, line: 71.5 });
+    expect(playsAtBook([t, pick({ player_id: "b" })], [own, pick({ player_id: "a", side: "Over", book: "FanDuel" })])).toEqual([own, null]);
   });
 });

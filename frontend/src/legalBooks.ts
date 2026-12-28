@@ -25,6 +25,9 @@ const LEGAL: Record<string, string[]> = {
 
 export const isLegal = (book: string, state: string) => !!LEGAL[book]?.includes(state.trim().toUpperCase());
 
+/** Licensed in no US state. A book this file doesn't know isn't called offshore. */
+export const isOffshore = (book: string) => LEGAL[book]?.length === 0;
+
 /** The books to show: those legal in `state`, or every book when the state is unknown or the bettor asked for all. */
 export function allowedBooks(state: string, showAll: boolean): string[] | null {
   if (showAll || !state.trim()) return null;

@@ -80,7 +80,7 @@ const SUB_LABEL: Partial<Record<Tab, string>> = { picks: "Best props", parlays: 
 /** Each section's path under /nba: /nba/props, /nba/parlays, ... (Games is the front page). */
 const SLUGS: Record<Tab, string> = { games: "", picks: "props", hot: "hot", parlays: "parlays", promos: "promos", injuries: "injuries", spots: "soft-spots", market: "market", projections: "projections", compare: "compare",
   check: "model", about: "about", admin: "admin", account: "account", bets: "bets" };
-/** Each section's page title (Best props and Parlays add their sportsbook picker). */
+/** Each section's page title (Best props, Who's Hot and Promos add their sportsbook picker). */
 const TITLE: Record<Tab, string> = { games: "Games", picks: "Best props", hot: "Who's Hot", parlays: "Parlays", promos: "Promos", injuries: "Injury report", spots: "Soft spots", market: "Prop market", projections: "Projections",
   compare: "Compare players", check: "Model check", about: "About this project", admin: "Admin", account: "Preferences", bets: "My bets" };
 /** The book promotions the Promos page prices, each behind a pill. */
@@ -172,19 +172,17 @@ export default function NbaApp({ league = "nba" }: { league?: "nba" | "nhl" }) {
   const onSlate = tab === "games" && !gameOpen;
   const [parlayGames, setParlayGames] = useState<string[]>(() => (tab === "parlays" && param("games")?.split(",").filter(Boolean)) || []);
   const chosenGames = useMemo(() => parlayGames.filter((id) => dateGames.some((g) => g.game_id === id)), [parlayGames, dateGames]);
-  const board = useParlayBoard(meta.data?.books ?? [], chosenGames, tab === "parlays" && !gameOpen, undefined,
+  const board = useParlayBoard(meta.data?.books ?? [], chosenGames, tab === "parlays" && !gameOpen,
     date === "all" ? undefined : dateGames.map((g) => g.game_id));
-  // a shared parlays link names its book
-  useEffect(() => { const b = param("book"); if (tab === "parlays" && b) board.setBook(b); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // keep the query string in step with what's on screen, so the URL always reopens this view
   useEffect(() => {
     if (gameId) return;
     const dated = { date: datePick && datePick !== today ? datePick : null };
     setParams(tab === "picks" || tab === "projections" || tab === "hot" ? { ...filterParams(filters, tab !== "projections", boardBook), ...(tab === "hot" && { side: null }), ...dated }
-      : tab === "parlays" ? { book: board.pickedBook, games: parlayGames.join(",") || null, ...dated }
+      : tab === "parlays" ? { games: parlayGames.join(",") || null, ...dated }
       : tab === "games" || tab === "injuries" ? dated
       : tab === "promos" ? { ...dated, promo: promo === "early-win" ? null : promo } : {});
-  }, [tab, gameId, filters, board.pickedBook, parlayGames, datePick, today, boardBook, promo]);
+  }, [tab, gameId, filters, parlayGames, datePick, today, boardBook, promo]);
   const picks = useQuery({ queryKey: ["picks", debounced], queryFn: () => api.picks(debounced), enabled: tab === "picks", placeholderData: (p) => p });
   // the filters follow a new account book a render late (the effect above), so the board's book is worked out the same way
   const book = filters.book === lastBoardBook.current ? boardBook : filters.book;
@@ -281,8 +279,7 @@ export default function NbaApp({ league = "nba" }: { league?: "nba" | "nhl" }) {
           title={tab === "picks" ? <>Best props at <BookSelect inline books={m.books} book={filters.book} allLabel="every book" onChange={(b) => setFilters({ ...filters, book: b })} /></>
             : tab === "hot" ? <>Who's Hot at <BookSelect inline books={m.books} book={filters.book} allLabel="every book" onChange={(b) => setFilters({ ...filters, book: b })} /></>
             : tab === "promos" ? <>Promos at <BookSelect inline books={m.books} book={filters.book} allLabel="every book" onChange={(b) => setFilters({ ...filters, book: b })} /></>
-            : tab === "parlays" && board.book ? <>Parlays at <BookSelect inline books={m.books} book={board.book} onChange={board.setBook} /></>
-            : TITLE[tab]}
+              : TITLE[tab]}
           aside={follow.length > 1 && tab !== "compare" && tab !== "check" && tab !== "about" && tab !== "account" && tab !== "bets" && (
             <select value={date} onChange={(e) => pickDate(e.target.value)} aria-label="Game date">
               {follow.map((d) => <option key={d} value={d}>{d === today ? `Today, ${day(d)}` : day(d)}</option>)}
@@ -303,7 +300,7 @@ export default function NbaApp({ league = "nba" }: { league?: "nba" | "nhl" }) {
             onSelect={(pid, p) => select(pid, "pra", p ? { side: p.side, line: p.line, book: p.book } : undefined)} />
           : <TokenBoard book={debounced.book} marketWeight={debounced.marketWeight} gameIds={dateGames.map((g) => g.game_id)} pills={promoPills} nextUpdate={nextUpdate} />)}
         {tab === "parlays" && (board.loading ? <Skeleton kind="cards" /> : board.failed ? <LoadError what="parlays" retry={board.retry} /> :
-          <ParlayTiles book={board.book} parlayCounts={board.parlayCounts} onBook={board.setBook} games={dateGames} selectedGames={chosenGames} onGames={setParlayGames} parlays={board.parlays}
+          <ParlayTiles lostBooks={board.lostBooks} retry={board.retry} games={dateGames} selectedGames={chosenGames} onGames={setParlayGames} parlays={board.parlays}
             tdParlays={board.tdParlays} ladders={board.ladders} altProps={board.altProps} laddersLoading={board.laddersLoading} starterParlays={board.starterParlays} startersLoading={board.startersLoading}
               laddersFailed={board.laddersFailed} startersFailed={board.startersFailed} retryLines={board.retryLines} onSelect={select} />)}
         {tab === "injuries" && (injuries.isLoading ? <Skeleton kind="cards" count={2} /> : injuries.error || !injuries.data ? <LoadError what="the injury report" retry={injuries.refetch} /> :
