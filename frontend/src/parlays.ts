@@ -29,6 +29,8 @@ export interface Parlay {
   book: string;
   /** The tile it extends with more legs (the 5-leg builds on the likeliest 3), so the overlap reads as deliberate. */
   extends?: string;
+  /** The blurb to use when the tile it extends isn't the one on show (it was built at another book). */
+  plainBlurb?: string;
 }
 
 /** At most this many players in common between two tiles of a section, so the tiles are different bets to choose between. */
@@ -97,15 +99,17 @@ export function recommendParlays(picks: Pick[], corr?: CorrTable): Parlay[] {
   const five = onePerPlayer([...pool].sort(byProb), 5);
   const extendsFirst = likeliest.length === 3 && likeliest.every((l, i) => five[i] === l);
   const favorites = onePerPlayer(pool.filter((p) => p.kind === "ml").sort(byProb), 3, [], 3);
-  const specs: { key: string; title: string; blurb: string; n: number; legs: Pick[]; extends?: string }[] = [
+  const specs: { key: string; title: string; blurb: string; n: number; legs: Pick[]; extends?: string; plainBlurb?: string }[] = [
     { key: "two", title: "Likeliest 2-leg", blurb: "The two likeliest plays on the board: a smaller payout that hits more often.", n: 2, legs: two },
     { key: "safest", title: "Likeliest 3-leg", n: 3, legs: likeliest, extends: two.length === 2 ? "two" : undefined,
+      plainBlurb: "Three of the likeliest plays on the board.",
       blurb: two.length === 2 ? "The likeliest 2-leg plus the next likeliest play." : "The three likeliest plays on the board." },
     { key: "value", title: "Best value 3-leg", n: 3, legs: value,
       blurb: nba ? `Highest expected return among plays the books also give ${Math.round(VALUE_MIN_MKT * 100)}% or better, mostly different players from the likeliest.`
         : "Highest expected return among high-probability plays, mostly different players from the likeliest." },
     { key: "overs", title: "Overs only", blurb: "Three likely overs.", n: 3, legs: overs },
     { key: "payout", title: "Bigger payout 5-leg", n: 5, legs: five, extends: extendsFirst ? "safest" : undefined,
+      plainBlurb: "Five likely plays, each from a different player.",
       blurb: extendsFirst ? "The likeliest 3-leg plus the next two likeliest plays, each from a different player." : "Five likely plays, each from a different player." },
     { key: "favorites", title: "Favorites 3-leg", blurb: "The three likeliest winners' moneylines, each in a different game.", n: 3, legs: favorites },
   ];
@@ -116,7 +120,7 @@ export function recommendParlays(picks: Pick[], corr?: CorrTable): Parlay[] {
     const sig = s.legs.map(pickKey).sort().join("&");
     if (seen.has(sig)) continue;
     seen.add(sig);
-    out.push({ key: s.key, title: s.title, blurb: s.blurb, legs: s.legs, extends: s.extends, ...priceParlay(s.legs, corr) });
+    out.push({ key: s.key, title: s.title, blurb: s.blurb, legs: s.legs, extends: s.extends, plainBlurb: s.plainBlurb, ...priceParlay(s.legs, corr) });
   }
   return out;
 }
@@ -138,31 +142,50 @@ export function filterGames(picksByBook: Record<string, Pick[]>, gameIds: string
   return Object.fromEntries(Object.entries(picksByBook).map(([book, ps]) => [book, ps.filter((p) => keep.has(p.game_id))]));
 }
 
-/** The book to show first: where the lead (safest) parlay has the best expected return. */
-export function bestBook(byBook: Record<string, Parlay[]>): string | null {
-  const books = Object.keys(byBook).sort();
-  return books.sort((a, b) => byBook[b][0].ev - byBook[a][0].ev)[0] ?? null;
-}
+// ---------- one list across every sportsbook: each tile at the book that suits it best ----------
+/** How close to the likeliest version of a tile (as a share of its hit chance) another book's version must come to be
+ *  chosen on price. Without a floor, the "likeliest" tile could go to a thin board's weaker plays at a longer price. */
+export const BEST_BOOK_MIN_PROB = 0.9;
+/** The order tiles are shown in; one per game ("both-", "td-<game>") follows, then the touchdown tile across games. */
+const TILE_ORDER = ["two", "safest", "value", "overs", "payout", "favorites", "ladder-1", "ladder-2", "ladder-3",
+  "threes-1", "threes-2", "threes-3", "starters-4", "starters-5", "starters-6"];
+const tileRank = (key: string) => { const i = TILE_ORDER.indexOf(key); return i >= 0 ? i : key === "td-games" ? TILE_ORDER.length + 1 : TILE_ORDER.length; };
+/** A leg whatever the book, to tell when two books' tiles are the same bet. */
+const legKey = (p: Pick) => `${p.player_id}|${p.kind}|${p.side}|${p.line}`;
+const betKey = (legs: Pick[]) => legs.map(legKey).sort().join("&");
 
-/** The book the tab opens on when it has a parlay to show, unless the visitor chose a default sportsbook (prefs.ts). */
-export const PREFERRED_BOOK = "FanDuel";
-
-/** The book to show first: the preferred one (the visitor's default sportsbook, else FanDuel) when it has a parlay, else the
- *  best lead parlay, else the book with the most overs to ladder from. A book with nothing to build never opens the tab just
- *  for being preferred. */
-export function defaultBook(byBook: Record<string, Parlay[]>, picksByBook: Record<string, Pick[]>, preferred = PREFERRED_BOOK): string | null {
-  if (byBook[preferred]?.length) return preferred;
-  const best = bestBook(byBook);
-  if (best) return best;
-  const overs = (b: string) => (picksByBook[b] ?? []).filter((p) => p.side === "Over" && isLadderKind(p.kind)).length;
-  return Object.keys(picksByBook).sort((a, b) => overs(b) - overs(a) || a.localeCompare(b))[0] ?? null;
+/**
+ * One version of each tile, from the versions built at every book (`byBook`). All of a tile's legs stay at its book, so it can
+ * be placed as shown. Of the versions about as likely to hit as the likeliest (BEST_BOOK_MIN_PROB), the one with the best
+ * expected return wins, which for the same legs is the book that pays most; "Best value" is chosen on return alone.
+ * A tile never repeats another's bet, or one in `earlier`, and shares at most MAX_SHARED_PLAYERS players with the short ones
+ * before it where some version allows.
+ */
+export function bestAcrossBooks(byBook: Record<string, Parlay[]>, earlier: Parlay[] = []): Parlay[] {
+  const versions = new Map<string, Parlay[]>();
+  for (const book of Object.keys(byBook).sort()) for (const p of byBook[book]) versions.set(p.key, [...(versions.get(p.key) ?? []), p]);
+  const seen = new Set(earlier.map((p) => betKey(p.legs)));
+  const out: Parlay[] = [];
+  for (const key of [...versions.keys()].sort((a, b) => tileRank(a) - tileRank(b))) {
+    const fresh = versions.get(key)!.filter((p) => !seen.has(betKey(p.legs)));
+    if (!fresh.length) continue;
+    const floor = key === "value" ? 0 : BEST_BOOK_MIN_PROB * Math.max(...fresh.map((p) => p.prob));
+    const ranked = fresh.filter((p) => p.prob >= floor).sort((a, b) => b.ev - a.ev || b.prob - a.prob);
+    const short = out.filter((p) => p.legs.length <= 4).map((p) => p.legs);
+    const best = ranked.find((p) => p.extends || !overlapsAny(p.legs, short)) ?? ranked[0];
+    seen.add(betKey(best.legs));
+    // "the 3-leg plus two more" only holds when the 3-leg on show is the one it was built from
+    const base = best.extends ? out.find((p) => p.key === best.extends) : undefined;
+    const holds = !!base && base.legs.every((l) => best.legs.some((m) => legKey(m) === legKey(l)));
+    out.push(best.extends && !holds ? { ...best, extends: undefined, blurb: best.plainBlurb ?? best.blurb } : best);
+  }
+  return out;
 }
 
 // ---------- ladder parlays: likely overs (NFL rushing / receiving, NBA points / rebounds / assists / threes / combos / steals / blocks) stacked to a modest price ----------
 /** The markets ladders are built from, for the league on screen. */
 export const ladderKinds = (): Kind[] => (getLeague() === "nba" ? ["pts", "reb", "ast", "threes", "pra", "pr", "pa", "stl", "blk"]
   : getLeague() === "nhl" ? ["sog", "hpts", "hast"] : ["rush", "rec"]);
-const isLadderKind = (k: Kind) => ladderKinds().includes(k);
 export const LADDER_MIN_PROB = 0.6;
 /** Shortest price on a rung: heavier chalk can't help a parlay reach +100. */
 export const LADDER_MIN_ODDS = -400;
@@ -211,6 +234,8 @@ export function ladderTargets(picks: Pick[], n = LADDER_PLAYERS, perTeam = LADDE
  *  (main lines have none, and some books publish no links or templates the slip can't fill). */
 export function ladderRungs(base: Pick, ladder: Ladder | undefined, book: string, minOdds = LADDER_MIN_ODDS, minProb = LADDER_MIN_PROB): ParlayLeg[] {
   const byLine = new Map<number, ParlayLeg>();
+  // `base` can be another book's main line: this book may post the player on alternates only
+  const mainLine = ladder?.quotes.find((r) => r.book === book && !r.alt)?.line ?? base.line;
   for (const r of ladder?.quotes ?? []) {
     const q = r.over;
     if (r.book !== book || !q || q.flag || q.odds < minOdds || linkStatus({ link: q.link }, "xx") !== "direct") continue;
@@ -221,7 +246,7 @@ export function ladderRungs(base: Pick, ladder: Ladder | undefined, book: string
     const cur = byLine.get(r.line);
     if (cur && cur.odds >= q.odds) continue;
     byLine.set(r.line, { ...base, side: "Over", line: r.line, odds: q.odds, book, p_model: q.prob, p_mkt: mkt, prob, ev: prob * dec - 1,
-      link: q.link, eventLink: r.event_link, alt: r.alt, mainLine: base.line });
+      link: q.link, eventLink: r.event_link, alt: r.alt, mainLine });
   }
   return [...byLine.values()].sort((a, b) => a.line - b.line);
 }
@@ -230,6 +255,12 @@ export function ladderRungs(base: Pick, ladder: Ladder | undefined, book: string
  *  on the board, either side, one per player. Their ladders carry the betslip links that picks don't. */
 export const ladderPlayTargets = (picks: Pick[]): Pick[] =>
   nbaRules() ? onePerPlayer(candidates(picks).filter((p) => p.kind !== "ml").sort(byProb), LADDER_PLAYS) : [];
+
+/** The pooled plays as this book prices them: its own quote on the same player, market and side, when that's a likely play too. */
+export const playsAtBook = (targets: Pick[], picks: Pick[]): (Pick | null)[] => {
+  const pool = candidates(picks);
+  return targets.map((t) => pool.filter((p) => p.player_id === t.player_id && p.kind === t.kind && p.side === t.side).sort(byProb)[0] ?? null);
+};
 
 /** Each of those plays as a one-rung ladder leg, with its link; one the book doesn't link is left out, as any rung is. */
 export function ladderPlayRungs(entries: LadderEntry[], book: string): ParlayLeg[][] {
@@ -517,7 +548,7 @@ export function buildStarterParlays(entries: LadderEntry[], book: string, corr?:
     const prev = out[out.length - 1];
     const ext = prev && prev.legs.every((l) => legs.some((m) => pickKey(m) === pickKey(l)));
     const added = ext ? legs.filter((m) => !prev.legs.some((l) => pickKey(l) === pickKey(m))).map((l) => l.name) : [];
-    out.push({ key: band.key, title: band.title, legs, ...priceParlay(legs, corr), extends: ext ? prev.key : undefined,
+    out.push({ key: band.key, title: band.title, legs, ...priceParlay(legs, corr), extends: ext ? prev.key : undefined, plainBlurb: blurb,
       blurb: ext ? `The ${prev.legs.length}-leg plus ${added.join(" and ")}. ${blurb}` : blurb });
   });
   return out;
@@ -531,6 +562,17 @@ export function ladderProps(entries: LadderEntry[], book: string, minProb = LADD
     if (rungs.length) out.push(rungs.reduce((a, b) => (b.prob > a.prob ? b : a)));
   }
   return out.sort((a, b) => b.prob - a.prob).slice(0, n);
+}
+
+/** The same across every book: each player's likeliest line, at the book that pays most for it. */
+export function bestLadderProps(entries: LadderEntry[], books: string[], n = 12): ParlayLeg[] {
+  const byPlayer = new Map<string, ParlayLeg>();
+  for (const l of books.flatMap((b) => ladderProps(entries, b, LADDER_PROP_MIN_PROB, Infinity))) {
+    const cur = byPlayer.get(l.player_id);
+    // a player's lower over is always the likelier one
+    if (!cur || l.line < cur.line || (l.line === cur.line && l.odds > cur.odds)) byPlayer.set(l.player_id, l);
+  }
+  return [...byPlayer.values()].sort((a, b) => b.prob - a.prob).slice(0, n);
 }
 
 // ---------- anytime touchdown parlays ----------

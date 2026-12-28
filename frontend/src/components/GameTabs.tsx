@@ -91,7 +91,11 @@ export function GameHeader({ game, books, book, onBook, onBack, views, view, onV
       <div className="go-head" style={{ viewTransitionName: gameTransitionName(game.game_id) } as CSSProperties}>
         <button className="link go-back" onClick={onBack}>← All games</button>
         <h2 className="go-title"><b><GameLabel label={game.label} /></b> <span className="mut">{kickoff(game.gameday, game.gametime)}</span></h2>
-        <BookSelect books={books} book={book} onChange={onBook} allLabel="All books (best price)" ariaLabel="Sportsbook for this page" />
+        {/* parlays pick their own book, so the picker gives its place to a note there */}
+        <span className={`go-book${view === "parlays" ? " off" : ""}`}>
+          <BookSelect books={books} book={book} onChange={onBook} allLabel="All books (best price)" ariaLabel="Sportsbook for this page" />
+          {view === "parlays" && <span className="mut go-book-note">Best book per parlay</span>}
+        </span>
       </div>
       <div ref={ref} className={`go-tabs${fade}`} role="tablist" aria-label={`${game.label} sections`} onScroll={onScroll} onKeyDown={keys}>
         {views.map((v) => (

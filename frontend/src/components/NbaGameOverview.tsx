@@ -12,7 +12,7 @@ import GamePlayerSearch from "./GamePlayerSearch";
 import { GameInjuries, KeyInjuries, keyWho } from "./Injuries";
 import { BlowoutCard } from "./Blowout";
 import { MoneylineCard } from "./Moneylines";
-import ParlayTiles, { ParlayTile, topParlay } from "./ParlayTiles";
+import ParlayTiles, { LostBooksNote, ParlayTile, topParlay } from "./ParlayTiles";
 import PicksTable from "./PicksTable";
 import ProjectionsTable from "./ProjectionsTable";
 import { checkBack } from "../sync";
@@ -85,8 +85,8 @@ export default function NbaGameOverview({ game, books, book, onBook, marketWeigh
   const roster = useQuery({ queryKey: ["game-projections", id, "all"], queryFn: () => api.projections({ ...base, kind: "all" }) });
 
   const chosen = useMemo(() => [id], [id]);
-  // parlays need one book; with "all books" they fall back to the board's own default
-  const board = useParlayBoard(books, chosen, !begun, book === "all" ? undefined : book);
+  // one list across every book, whatever the page's sportsbook: each parlay carries its own
+  const board = useParlayBoard(books, chosen, !begun);
   const parlayCount = board.parlays.length + board.ladders.length + board.starterParlays.length;
   const top = topParlay([board.parlays, board.ladders, board.starterParlays]);
   const ml = moneylines.data?.find((g) => g.game_id === id);
@@ -126,11 +126,12 @@ export default function NbaGameOverview({ game, books, book, onBook, marketWeigh
         </OverviewBlock>
 
         <div className="go-ov-pair">
-        <OverviewBlock title="Top parlay" sub={board.book ? `from this game, at ${board.book}` : "from this game"} more={parlayCount > 1 ? `All ${parlayCount} parlays` : "Parlays"} onMore={() => setView("parlays")}>
+        <OverviewBlock title="Top parlay" sub={top ? `from this game, best at ${top.book}` : "from this game"} more={parlayCount > 1 ? `All ${parlayCount} parlays` : "Parlays"} onMore={() => setView("parlays")}>
+          {!board.loading && !board.failed && <LostBooksNote books={board.lostBooks} retry={board.retry} />}
           {board.loading ? <Skeleton kind="tiles" count={1} label="Building this game's parlays…" /> : board.failed ? <LoadError compact what="parlays" retry={board.retry} />
             : top ? <ParlayTile p={top} onSelect={onSelect} />
             : board.laddersLoading || board.startersLoading ? <Skeleton kind="tiles" count={1} label="Loading alternate lines…" />
-            : <EmptyState compact title={`No parlays worth a look${board.book ? ` at ${board.book}` : ""} yet`}>{parlayCount ? "The ones built from this game all expect to lose money; they're on the Parlays tab." : `Books post ${leagueName} props and alternate lines the day of the game.`}</EmptyState>}
+            : <EmptyState compact title="No parlays worth a look yet">{parlayCount ? "The ones built from this game all expect to lose money; they're on the Parlays tab." : `Books post ${leagueName} props and alternate lines the day of the game.`}</EmptyState>}
         </OverviewBlock>
 
         <OverviewBlock title="Key injuries" sub={`${keyWho()} who are out or in doubt`} more="Full report" onMore={() => setView("inj")}>
@@ -151,9 +152,9 @@ export default function NbaGameOverview({ game, books, book, onBook, marketWeigh
 
       {view === "parlays" && (
         <section className="go-sec">
-          <h2 className="parlay-h">Parlays <small>built from this game only</small></h2>
+          <h2 className="parlay-h">Parlays <small>built from this game only, at every book</small></h2>
           {board.loading ? <Skeleton kind="cards" /> : board.failed ? <LoadError compact what="parlays" retry={board.retry} /> :
-            <ParlayTiles book={board.book} games={[game]} selectedGames={chosen} parlays={board.parlays} quietEmpty
+            <ParlayTiles lostBooks={board.lostBooks} retry={board.retry} games={[game]} selectedGames={chosen} parlays={board.parlays} quietEmpty
               tdParlays={board.tdParlays} ladders={board.ladders} altProps={board.altProps} laddersLoading={board.laddersLoading} starterParlays={board.starterParlays} startersLoading={board.startersLoading}
               laddersFailed={board.laddersFailed} startersFailed={board.startersFailed} retryLines={board.retryLines} onSelect={onSelect} />}
         </section>

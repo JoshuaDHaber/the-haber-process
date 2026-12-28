@@ -68,7 +68,7 @@ const ADMIN_GROUP: NavGroup<Tab> = { key: "admin", label: "Admin", tabs: ["admin
 /** Each section's name as a sub-tab. */
 const SUB_LABEL: Partial<Record<Tab, string>> = { picks: "Best props", parlays: "Parlays", hot: "Who's Hot", promos: "Promos", projections: "Projections",
   compare: "Compare", spots: "Soft spots", market: "Market", injuries: "Injuries" };
-/** Each section's page title (Best props and Parlays add their sportsbook picker). */
+/** Each section's page title (Best props, Who's Hot and Promos add their sportsbook picker). */
 const TITLE: Record<Tab, string> = { games: "This week's games", picks: "Best props", hot: "Who's Hot", parlays: "Parlays", promos: "Promos", injuries: "Injury report", spots: "Soft spots", market: "Prop market", projections: "Projections",
   compare: "Compare players", model: "Model check", about: "About this project", admin: "Admin", account: "Preferences", bets: "My bets" };
 /** Each section's path: /props, /parlays, ... (Games is the front page). */
@@ -153,17 +153,15 @@ function PublicApp() {
   // only games still on the slate count; every parlay and ladder is built from the chosen games' picks
   const chosenGames = useMemo(() => parlayGames.filter((id) => meta.data?.games.some((g) => g.game_id === id)), [parlayGames, meta.data]);
   const board = useParlayBoard(meta.data?.books ?? [], chosenGames, tab === "parlays" && !gameOpen);
-  // a shared parlays link names its book
-  useEffect(() => { const b = param("book"); if (tab === "parlays" && b) board.setBook(b); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // keep the query string in step with what's on screen, so the URL always reopens this view
   useEffect(() => {
     if (gameId) return;
     const f = filters;
     setParams(tab === "picks" || tab === "projections" || tab === "hot"
       ? { ...filterParams(f, tab !== "projections", boardBook), ...(tab === "hot" && { side: null }) }
-      : tab === "parlays" ? { book: board.pickedBook, games: parlayGames.join(",") || null }
+      : tab === "parlays" ? { games: parlayGames.join(",") || null }
       : tab === "promos" ? { promo: promo === "early-win" ? null : promo, promo_game: promo === "endzone" ? endzoneGame : null } : {});
-  }, [tab, gameId, filters, board.pickedBook, parlayGames, boardBook, promo, endzoneGame]);
+  }, [tab, gameId, filters, parlayGames, boardBook, promo, endzoneGame]);
   // positive-EV plays across the slate, for the game tiles' top prop and counts
   const onSlate = tab === "games" && !gameOpen;
   const slatePicks = useQuery({ ...slate.picks, enabled: onSlate && settingsReady });
@@ -268,7 +266,6 @@ function PublicApp() {
         tab === "picks" ? <>Best props at <BookSelect inline books={m.books} book={filters.book} allLabel="every book" onChange={(b) => setFilters({ ...filters, book: b })} /></>
           : tab === "hot" ? <>Who's Hot at <BookSelect inline books={m.books} book={filters.book} allLabel="every book" onChange={(b) => setFilters({ ...filters, book: b })} /></>
           : tab === "promos" ? <>Promos at <BookSelect inline books={m.books} book={filters.book} allLabel="every book" onChange={(b) => setFilters({ ...filters, book: b })} /></>
-          : tab === "parlays" && board.book ? <>Parlays at <BookSelect inline books={m.books} book={board.book} onChange={board.setBook} /></>
           : TITLE[tab]} />
       <TopTiles tiles={tiles} />
       {/* sections loaded on first open (lazyPages.ts) show a skeleton while their code arrives */}
@@ -283,7 +280,7 @@ function PublicApp() {
         <PicksTable picks={picks.data ?? []} busy={picks.isPlaceholderData} weather={weatherByGame} filters={filters} onFilters={setFilters} onSelect={(p) => select({ id: p.player_id, kind: p.kind, pick: { side: p.side, line: p.line, book: p.book } })} />)}
       {tab === "hot" && <HotBoard board={hot} weather={weatherByGame} onSelect={(p) => select({ id: p.player_id, kind: p.kind, pick: { side: p.side, line: p.line, book: p.book } })} />}
       {tab === "parlays" && (board.loading ? <Skeleton kind="cards" /> : board.failed ? <LoadError what="parlays" retry={board.retry} /> :
-        <ParlayTiles book={board.book} parlayCounts={board.parlayCounts} onBook={board.setBook} games={m.games} selectedGames={chosenGames} onGames={setParlayGames} parlays={board.parlays} tdParlays={board.tdParlays}
+        <ParlayTiles lostBooks={board.lostBooks} retry={board.retry} games={m.games} selectedGames={chosenGames} onGames={setParlayGames} parlays={board.parlays} tdParlays={board.tdParlays}
           ladders={board.ladders} altProps={board.altProps} laddersLoading={board.laddersLoading} starterParlays={board.starterParlays} startersLoading={board.startersLoading}
               laddersFailed={board.laddersFailed} startersFailed={board.startersFailed} retryLines={board.retryLines} onSelect={(id, kind, pick) => select({ id, kind, pick })} />)}
       {tab === "promos" && (promo === "endzone"
