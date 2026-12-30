@@ -158,7 +158,8 @@ def _fanduel(lines: list[str]) -> list[dict]:
 DK_MARKETS = re.compile(r"(?i)\b(points\s?\+\s?rebounds\s?\+\s?assists|points\s?\+\s?rebounds|points\s?\+\s?assists|rebounds\s?\+\s?assists"
                         r"|steals\s?\+\s?blocks|three pointers made|threes made|points|rebounds|assists|steals|blocks|turnovers"
                         r"|rushing\s?\+\s?receiving yards|passing yards|rushing yards|receiving yards|receptions|passing touchdowns"
-                        r"|longest reception|longest rush|anytime (?:td|touchdown) scorer|interceptions thrown|pass completions)\b")
+                        r"|longest reception|longest rush|anytime (?:td|touchdown) scorer|interceptions thrown|pass completions"
+                        r"|shots on goal|anytime goal ?scorer)\b")   # the NHL's
 # what a leg needs on a line of its own: "35+", or "Over 24.5" / "O 24.5" for a main line
 DK_NEED = re.compile(r"(?i)(?<![\d.])(\d+(?:\.\d)?)\+|\b(over|under|o|u)\s?(\d+\.\d)\b")
 
@@ -166,7 +167,8 @@ DK_NEED = re.compile(r"(?i)(?<![\d.])(\d+(?:\.\d)?)\+|\b(over|under|o|u)\s?(\d+\
 # the same names as plain words, for a market OCR misspelt ("Ja'Marr Chase RggaiVing Yards" in a photo of the screen)
 DK_PHRASES = ["points + rebounds + assists", "points + rebounds", "points + assists", "rebounds + assists", "steals + blocks",
               "three pointers made", "rushing + receiving yards", "passing yards", "rushing yards", "receiving yards",
-              "passing touchdowns", "longest reception", "longest rush", "anytime td scorer", "interceptions thrown", "pass completions"]
+              "passing touchdowns", "longest reception", "longest rush", "anytime td scorer", "interceptions thrown", "pass completions",
+              "shots on goal", "anytime goalscorer"]
 # the header's list of every leg's need, in the legs' order ("100+, 60+, 40+, 40+"): a leg whose own need OCR lost takes it
 DK_NEEDS = re.compile(r"^\W*((?:\d+(?:\.\d)?\+\s*,\s*)+\d+(?:\.\d)?\+)")
 
@@ -234,7 +236,7 @@ def _draftkings(lines: list[str]) -> list[dict]:
                 break
         if need is None and len(header_needs) > len(out):
             need = header_needs[len(out)]
-        label = re.sub(r"\s+", " ", market).title().replace(" + ", " + ").replace("Td", "TD")
+        label = re.sub(r"\s+", " ", market).title().replace(" + ", " + ").replace("Td", "TD").replace(" On ", " on ")
         if need is None and _kind(label) not in YES_NO:
             continue
         out.append(_leg(name, label, " ".join(f"{name} {need or ''} {label}".split())))

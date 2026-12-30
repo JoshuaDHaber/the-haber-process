@@ -371,6 +371,21 @@ def test_a_payout_without_a_boost_is_left_alone():
     assert (s["odds"], s["boost"], s["to_return"]) == (150, None, 25.0)
 
 
+def test_a_draftkings_nhl_same_game_parlay_reads_shots_on_goal():
+    """DraftKings' open bet card for an NHL game, as Tesseract.js reads the reported screenshot: every leg "2+" over
+    "Player Shots on Goal", the header's list of needs garbled, and neither the book nor the league named."""
+    s = slip_text.parse(slip("draftkings-nhl"))
+    assert (s["sportsbook"], s["bet_type"], s["odds"], s["stake"], s["to_return"]) == ("DraftKings", "parlay", 325, 5.0, 21.25)
+    assert [(l["player"], l["kind"], l["side"], l["line"]) for l in s["legs"]] == [
+        (n, "sog", "Over", 1.5) for n in ("Cole Hutson", "Ryan Leonard", "Aliaksei Protas", "Matthew Schaefer", "Mathew Barzal")]
+    assert s["legs"][0]["text"] == "Cole Hutson 2+ Shots on Goal"
+
+
+def test_a_draftkings_nhl_goalscorer_leg_needs_no_line():
+    s = slip_text.parse("DRAFTKINGS\nSGP\n2 Pick Parlay | +264\nWager: $10.00\nAlex Ovechkin Anytime Goalscorer\n2+\nCole Hutson Shots on Goal\n")
+    assert [(l["player"], l["kind"], l["line"]) for l in s["legs"]] == [("Alex Ovechkin", "ags", 0.5), ("Cole Hutson", "sog", 1.5)]
+
+
 def test_a_draftkings_main_line_and_a_market_the_site_doesnt_project():
     s = slip_text.parse("DRAFTKINGS\nSGP\n2 Pick Parlay | +264\nWager: $10.00\nO 24.5\nJalen Brunson Points\n"
                         "6+\nJosh Hart Rebounds + Assists\n")
