@@ -220,6 +220,9 @@ export function combinedLink(book: string, legs: CombinableLeg[], phone = isPhon
       } catch { return [null, null] as const; }
     });
     if (pairs.some(([m, s]) => !m || !s)) return null;
+    // Two picks from one market (e.g. two players in the same player-prop market) can't ride one addToBetslip link:
+    // FanDuel drops the whole link, so fall back to adding the legs one at a time.
+    if (new Set(pairs.map(([m]) => m)).size < pairs.length) return null;
     const q = pairs.map(([m, s], i) => `marketId[${i}]=${m}&selectionId[${i}]=${s}`).join("&");
     return { url: `https://sportsbook.fanduel.com/addToBetslip?${q}`, count: pairs.length, verified: false };
   }
